@@ -3,93 +3,589 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>용어 퀴즈</title>
+<title>바다 탈출 퀴즈</title>
 <style>
-  body { font-family: system-ui, "Malgun Gothic", sans-serif; max-width: 560px; margin: 0 auto; padding: 24px 16px; background: #f6f7fb; color: #222; }
-  h1 { font-size: 1.5rem; }
-  .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-  button { font: inherit; padding: 10px 14px; margin: 4px 4px 4px 0; border: 1px solid #99a; border-radius: 8px; background: #fff; cursor: pointer; }
-  button:hover:enabled { background: #eef; }
-  button:disabled { cursor: default; opacity: .7; }
-  input[type=text] { font: inherit; padding: 9px; border: 1px solid #99a; border-radius: 8px; }
-  .opt { display: block; width: 100%; text-align: left; }
-  .ok { color: #0a7a2f; font-weight: bold; }
-  .no { color: #c0262d; font-weight: bold; }
-  .meta { color: #667; font-size: .9rem; margin-bottom: 8px; }
-  .hidden { display: none; }
+  :root { --ink: #14183a; --lav: #f1ecff; --lav2: #dcd2ff; --blue: #cfe8ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #021019; color: var(--ink);
+    font-family: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #vig { position: fixed; inset: 0; pointer-events: none; z-index: 3;
+    background: radial-gradient(ellipse at 50% 38%, rgba(0,0,0,0) 45%, rgba(0,8,20,.55) 100%); }
+  #red { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0;
+    background: radial-gradient(ellipse at 50% 45%, rgba(190,0,15,.25) 0%, rgba(110,0,10,.92) 100%); }
+  #hud { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; justify-content: space-between;
+    align-items: center; gap: 10px; padding: 14px 18px; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.6); pointer-events: none; }
+  #hud .title { font-weight: 900; font-size: 1.05rem; letter-spacing: .5px; }
+  #hearts { font-size: 1.6rem; letter-spacing: 3px; }
+  .pill { font-weight: 800; font-size: 1.1rem; background: rgba(0,20,40,.45); padding: 6px 14px; border-radius: 999px;
+    backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.18); }
+  #snd { pointer-events: auto; cursor: pointer; font: inherit; color: #fff; }
+  #gauge { position: fixed; right: 18px; top: 74px; height: 28vh; width: 8px; z-index: 5; border-radius: 99px;
+    background: linear-gradient(#7fe3ff, #1572a8 45%, #020a14); border: 1px solid rgba(255,255,255,.3); }
+  #gauge i { position: absolute; left: -6px; width: 20px; height: 20px; border-radius: 50%; top: 0; margin-top: -10px;
+    background: #ffb23e; border: 3px solid #fff; box-shadow: 0 0 12px #ffb23e; transition: top .1s linear; }
+  #banner { position: fixed; left: 0; right: 0; top: 24%; text-align: center; z-index: 7; pointer-events: none;
+    opacity: 0; transition: opacity .7s; font-weight: 900; font-size: clamp(2.4rem, 9vw, 5rem); color: #ff2a2a;
+    text-shadow: 0 4px 26px #000, 0 0 40px rgba(255,0,0,.6); }
+  #banner small { display: block; font-size: .35em; color: #fff; margin-top: 8px; text-shadow: 0 2px 10px #000; }
+  #banner.win { color: #fff2a8; text-shadow: 0 4px 26px #064a73, 0 0 40px rgba(255,220,120,.7); }
+  #banner.show { opacity: 1; }
+
+  #panel { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6;
+    width: min(720px, calc(100vw - 24px)); max-height: 54vh; overflow: auto; padding: 18px 18px 14px;
+    background: rgba(255,255,255,.94); border-radius: 26px; backdrop-filter: blur(12px);
+    box-shadow: 0 18px 50px rgba(0,10,40,.55), inset 0 0 0 1px rgba(255,255,255,.7); transition: opacity .5s, transform .5s; }
+  #panel.away { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(30px); }
+  .qh { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .qb { background: #e4dcff; color: #4a2fb0; font: 800 .9rem Georgia, serif; padding: 4px 11px; border-radius: 999px; flex: none; }
+  .qt { font-size: 1.15rem; font-weight: 800; line-height: 1.35; }
+  .lead { margin: 0 0 14px; color: #4b4f78; font-weight: 600; line-height: 1.5; }
+  .opt { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; margin: 0 0 10px; padding: 12px 16px;
+    font: inherit; font-weight: 800; color: var(--ink); cursor: pointer; background: linear-gradient(#fff, #fafaff);
+    border: 1px solid #e6e6f2; border-radius: 22px; box-shadow: 0 4px 14px rgba(70,60,140,.08);
+    transition: transform .12s, border-color .12s, box-shadow .12s; }
+  .opt:hover:enabled { transform: translateY(-1px); border-color: #b7a6f5; box-shadow: 0 8px 20px rgba(100,80,200,.2); }
+  .opt:hover:enabled .num { background: #e4dcff; color: #4a2fb0; }
+  .num { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--blue);
+    font: 700 .95rem Georgia, serif; color: #1d3a78; }
+  .opt.ok { border-color: #46c37b; background: #effcf4; } .opt.ok .num { background: #46c37b; color: #fff; }
+  .opt.no { border-color: #ff6b6b; background: #fff1f1; } .opt.no .num { background: #ff6b6b; color: #fff; }
+  .opt.dim { opacity: .5; } .opt:disabled { cursor: default; }
+  .hint { background: var(--lav); border: 1px solid var(--lav2); border-radius: 14px; padding: 12px 14px; margin: 4px 0 12px;
+    color: #6a6690; font-weight: 600; line-height: 1.45; }
+  .hint.good { background: #effcf4; border-color: #bfeccf; color: #1e6b3f; }
+  .hint.bad { background: #fff1f1; border-color: #ffc9c9; color: #a12d2d; }
+  .nav { display: flex; justify-content: space-between; align-items: center; }
+  .prev { background: none; border: 0; font: inherit; font-weight: 800; color: #6f6d92; cursor: pointer; padding: 10px 4px; }
+  .prev:disabled { opacity: .35; cursor: default; }
+  .next { border: 0; border-radius: 999px; padding: 12px 26px; font: inherit; font-weight: 800; color: #3b2a86; cursor: pointer;
+    background: linear-gradient(#e9e0ff, #c9b8ff); box-shadow: 0 6px 16px rgba(120,90,220,.35); transition: transform .12s; }
+  .next:hover:enabled { transform: translateY(-1px); }
+  .next:disabled { opacity: .45; cursor: default; box-shadow: none; }
+  .score { font-size: 2.2rem; font-weight: 900; margin: 4px 0 10px; }
+  #no3d { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 5; color: #fff; text-align: center;
+    background: rgba(0,0,0,.5); padding: 10px 16px; border-radius: 12px; }
+  @media (max-width: 520px) { .qt { font-size: 1.02rem; } .opt { padding: 10px 12px; } #panel { max-height: 58vh; } }
+
 </style>
 </head>
 <body>
-<h1>용어 퀴즈</h1>
-<div id="app" class="card"></div>
-
+<canvas id="scene"></canvas>
+<div id="vig"></div><div id="red"></div>
+<div id="hud"><span id="hearts"></span><span class="title">🌊 바다 탈출 퀴즈</span><span><span id="depth" class="pill"></span> <button id="snd" class="pill" title="소리 켜기/끄기">🔊</button></span></div>
+<div id="gauge"><i></i></div>
+<div id="banner"></div>
+<div id="panel"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-// ▼ 문제 목록: 지금은 예시예요. 실제 문제 목록으로 이 부분만 바꾸면 돼요.
-// type: "choice"(객관식) | "ox"(O/X) | "blank"(빈칸 쓰기)
-// answer: choice 는 보기 번호(0부터), ox 는 true/false, blank 는 글자
+// ▼ 문제 목록: 이 부분만 바꾸면 문제가 바뀌어요. (answer 는 보기 번호, 0 부터 시작)
 const QUESTIONS = [
-  { part: "Part 1", type: "choice", q: "AI 에게 주는 부탁(질문·지시)을 가리키는 말은?", options: ["프롬프트", "브랜치", "커밋"], answer: 0, explain: "AI 에게 하는 부탁을 프롬프트라고 해요." },
-  { part: "Part 1", type: "ox", q: "부탁이 구체적일수록 AI 가 더 정확하게 답한다.", answer: true, explain: "대상·형식·조건을 적을수록 정확해져요." },
-  { part: "Part 1", type: "blank", q: "AI 가 답할 때 참고하는 앞선 대화나 자료를 (    ) 라고 한다. (두 글자 이상, 한글)", answer: "맥락", explain: "맥락(컨텍스트)이 충분해야 엉뚱한 답이 줄어요." },
-  { part: "Part 2", type: "choice", q: "작업 내용을 저장소에 기록하는 git 명령은?", options: ["push", "commit", "clone"], answer: 1, explain: "commit 은 변경 내용을 기록하는 거예요." },
-  { part: "Part 2", type: "ox", q: "main 은 이 저장소의 기본 브랜치다.", answer: true, explain: "CLAUDE.md 에 기본 브랜치는 main 이라고 적혀 있어요." },
-  { part: "Part 2", type: "blank", q: "웹페이지의 뼈대를 만드는 언어의 이름은? (영어 대문자 4자)", answer: "HTML", explain: "HTML 이 웹페이지의 구조를 만들어요." }
+  { part: "Part 1", q: "LLM 이 글을 만드는 방법에 가장 가까운 것은?",
+    options: ["인터넷에서 같은 글을 찾아 복사", "다음에 올 말을 하나씩 맞혀 붙임", "사람이 몰래 대신 써 줌", "정해진 답 중 하나만 고름"],
+    answer: 1, explain: "LLM 은 앞의 글을 보고 다음에 올 말을 하나씩 예측해서 이어 붙여요." },
+  { part: "Part 1", q: "모르는 것도 그럴듯하게 지어내 말하는 것은?",
+    options: ["토큰", "요약", "할루시네이션", "푸시"],
+    answer: 2, explain: "AI 가 사실이 아닌 내용을 그럴듯하게 지어내는 것을 할루시네이션이라고 해요." },
+  { part: "Part 1", q: "AI 가 글을 읽을 때 잘게 나누는 조각은?",
+    options: ["토큰", "픽셀", "커밋", "폴더"],
+    answer: 0, explain: "AI 는 글을 토큰이라는 작은 조각으로 나눠서 읽어요." },
+  { part: "Part 2", q: "/compact(압축)가 하는 일은?",
+    options: ["대화를 전부 지우고 멈춘다", "지난 대화를 요약본으로 접는다", "모델을 저절로 바꾼다", "컴퓨터를 다시 켠다"],
+    answer: 1, explain: "compact 는 길어진 지난 대화를 요약본으로 접어서 공간을 아껴 줘요." },
+  { part: "Part 2", q: "/clear 뒤 새 대화에서도 자동으로 다시 읽히는 파일은?",
+    options: ["index.html", "style.css", "CLAUDE.md", "README.md"],
+    answer: 2, explain: "CLAUDE.md 는 새 대화를 시작해도 Claude 가 자동으로 다시 읽는 규칙 파일이에요." },
+  { part: "Part 2", q: "우리 수업에서 쓰는, 깊게 생각하는 강한 모델은?",
+    options: ["Fable", "Opus", "Sonnet", "Haiku"],
+    answer: 0, explain: "Fable 은 가장 깊게 생각하는 강한 모델이에요. (Sonnet·Haiku 는 더 빠르고 가벼워요.)" }
 ];
+const PART_INFO = { "Part 1": "LLM 기초", "Part 2": "Claude Code" };
 
-const app = document.getElementById("app");
-let list, idx, score;
+const $ = id => document.getElementById(id);
+const panel = $("panel");
+let list = [], view = 0, answers = [], lives = 3, score = 0, lock = false;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+// ▼ 효과음(브라우저 소리 만들기): 처음 버튼을 누를 때 켜져요.
+const sfx = (() => {
+  let ac, on = true;
+  const ctx = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch (e) {} return ac; };
+  function tone(f, d, type, v, f2) {
+    const a = ctx(); if (!a || !on) return;
+    const o = a.createOscillator(), g = a.createGain(), n = a.currentTime;
+    o.type = type; o.frequency.setValueAtTime(f, n); if (f2) o.frequency.exponentialRampToValueAtTime(f2, n + d);
+    g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(.001, n + d);
+    o.connect(g); g.connect(a.destination); o.start(n); o.stop(n + d);
+  }
+  function noise(d, v) {
+    const a = ctx(); if (!a || !on) return;
+    const buf = a.createBuffer(1, a.sampleRate * d, a.sampleRate), data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = buf; f.type = "lowpass"; f.frequency.value = 500; g.gain.value = v;
+    s.connect(f); f.connect(g); g.connect(a.destination); s.start();
+  }
+  return {
+    unlock: ctx,
+    ok() { tone(660, .2, "sine", .15, 990); },
+    bad() { tone(160, .4, "sawtooth", .16, 55); },
+    warn() { tone(90, .6, "sine", .25, 70); },
+    bite() { noise(.8, .7); tone(70, .9, "sine", .4, 28); },
+    win() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, .35, "triangle", .14), i * 130)); },
+    toggle() { on = !on; return on; }
+  };
+})();
+$("snd").onclick = () => { $("snd").textContent = sfx.toggle() ? "🔊" : "🔇"; };
+
+function updateHud() {
+  const n = Math.max(0, lives);
+  $("hearts").textContent = "❤️".repeat(n) + "🖤".repeat(3 - n);
+}
 
 function showStart() {
+  lives = 3; score = 0; answers = []; view = 0; lock = false;
+  panel.classList.remove("away"); world.reset(); updateHud();
   const parts = [...new Set(QUESTIONS.map(x => x.part))];
-  app.innerHTML = "<p>풀고 싶은 Part 를 고르세요.</p>" +
-    parts.map(p => `<button data-part="${esc(p)}">${esc(p)}</button>`).join("") +
-    `<button data-part="">전체</button>`;
-  app.querySelectorAll("button").forEach(b => b.onclick = () => start(b.dataset.part));
+  panel.innerHTML = `<div class="qh"><span class="qb">START</span><span class="qt">바다 탈출 퀴즈</span></div>
+    <p class="lead">문제를 틀릴 때마다 더 깊은 바다로 가라앉아요. 목숨 3개가 모두 사라지면 상어가 덮쳐요. 끝까지 풀고 수면으로 탈출하세요!</p>` +
+    parts.map((p, i) => `<button class="opt" data-part="${esc(p)}"><span class="num">${i + 1}</span>${esc(p)} · ${esc(PART_INFO[p] || "")} (${QUESTIONS.filter(x => x.part === p).length}문제)</button>`).join("") +
+    `<button class="opt" data-part=""><span class="num">★</span>전체 ${QUESTIONS.length}문제</button>`;
+  panel.querySelectorAll(".opt").forEach(b => b.onclick = () => { sfx.unlock(); start(b.dataset.part); });
 }
 
 function start(part) {
   list = part ? QUESTIONS.filter(x => x.part === part) : QUESTIONS.slice();
-  idx = 0; score = 0;
+  view = 0; answers = []; score = 0; lives = 3; updateHud();
   showQuestion();
 }
 
 function showQuestion() {
-  const x = list[idx];
-  let input = "";
-  if (x.type === "choice") input = x.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join("");
-  else if (x.type === "ox") input = `<button data-v="true">O</button><button data-v="false">X</button>`;
-  else input = `<input type="text" id="txt" autocomplete="off"> <button id="send">확인</button>`;
-  app.innerHTML = `<div class="meta">${esc(x.part)} · ${idx + 1} / ${list.length}</div>
-    <p>${esc(x.q)}</p><div id="in">${input}</div><div id="fb"></div>`;
-  const inEl = document.getElementById("in");
-  if (x.type === "choice") inEl.querySelectorAll("button").forEach(b => b.onclick = () => judge(+b.dataset.i === x.answer));
-  else if (x.type === "ox") inEl.querySelectorAll("button").forEach(b => b.onclick = () => judge((b.dataset.v === "true") === x.answer));
-  else {
-    const t = document.getElementById("txt");
-    const go = () => judge(t.value.trim().toLowerCase() === String(x.answer).toLowerCase());
-    document.getElementById("send").onclick = go;
-    t.onkeydown = e => { if (e.key === "Enter") go(); };
-    t.focus();
+  const x = list[view], a = answers[view], done = a !== undefined;
+  const last = view === list.length - 1 || lives <= 0;
+  panel.innerHTML = `<div class="qh"><span class="qb">Q${view + 1}</span><span class="qt">${esc(x.q)}</span></div>` +
+    x.options.map((o, i) => `<button class="opt ${done ? (i === x.answer ? "ok" : i === a ? "no" : "dim") : ""}" data-i="${i}" ${done ? "disabled" : ""}><span class="num">${i + 1}</span>${esc(o)}</button>`).join("") +
+    `<div class="hint ${done ? (a === x.answer ? "good" : "bad") : ""}">${done ? (a === x.answer ? "✅ 정답! " : "❌ 오답. ") + esc(x.explain) : "보기를 누르면 맞았는지와 한 줄 해설이 나옵니다"}</div>
+     <div class="nav"><button class="prev" ${view === 0 ? "disabled" : ""}>이전 문제</button>
+     <button class="next" ${done && !lock ? "" : "disabled"}>${last ? "결과 보기" : "다음 문제"}</button></div>`;
+  panel.querySelectorAll(".opt").forEach(b => b.onclick = () => choose(+b.dataset.i));
+  panel.querySelector(".prev").onclick = () => { view--; showQuestion(); };
+  panel.querySelector(".next").onclick = () => { if (last) showResult(); else { view++; showQuestion(); } };
+}
+
+function choose(i) {
+  const x = list[view], ok = i === x.answer;
+  answers[view] = i;
+  if (ok) { score++; sfx.ok(); } else { lives--; sfx.bad(); }
+  updateHud();
+  world.react(ok);
+  if (lives <= 0) {
+    lock = true; showQuestion(); panel.classList.add("away");
+    world.onAttackEnd = () => { lock = false; showResult(); };
+  } else {
+    if (lives === 1 && !ok) sfx.warn();
+    showQuestion();
   }
 }
 
-function judge(ok) {
-  const x = list[idx];
-  if (ok) score++;
-  document.querySelectorAll("#in button, #in input").forEach(e => e.disabled = true);
-  const last = idx === list.length - 1;
-  document.getElementById("fb").innerHTML =
-    `<p class="${ok ? "ok" : "no"}">${ok ? "맞았어요!" : "틀렸어요."}</p><p>${esc(x.explain)}</p>
-     <button id="next">${last ? "결과 보기" : "다음 문제"}</button>`;
-  document.getElementById("next").onclick = () => { idx++; last ? showResult() : showQuestion(); };
+function showResult() {
+  panel.classList.remove("away");
+  const dead = lives <= 0;
+  if (!dead) { world.escape(); sfx.win(); }
+  panel.innerHTML = `<div class="qh"><span class="qb">RESULT</span><span class="qt">${dead ? "💀 상어에게 먹혔어요…" : "🏝️ 수면으로 탈출 성공!"}</span></div>
+    <div class="score">${score} / ${list.length}</div>
+    <div class="hint">${dead ? "목숨이 모두 사라졌어요. 다시 도전해서 깊은 바다를 빠져나가 보세요." : "목숨 " + lives + "개를 남기고 탈출했어요. 대단해요!"}</div>
+    <div class="nav"><span></span><button class="next">다시 풀기</button></div>`;
+  panel.querySelector(".next").onclick = showStart;
 }
 
-function showResult() {
-  app.innerHTML = `<h2>점수: ${score} / ${list.length}</h2><button id="again">다시 풀기</button>`;
-  document.getElementById("again").onclick = showStart;
-}
+// ▼ 3D 바다 장면 (three.js): 퀴즈 로직과 따로 움직여요.
+// 틀리면 깊어지고, 목숨이 줄수록 상어가 가까워지고, 0 이 되면 상어가 덮쳐요.
+const world = (() => {
+  const noop = { reset() {}, react() {}, escape() {}, onAttackEnd: null };
+  if (!window.THREE) { document.body.insertAdjacentHTML("beforeend", '<div id="no3d">3D 를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침 해 주세요.</div>'); return noop; }
+  const T = THREE;
+  const canvas = $("scene");
+  let renderer;
+  try { renderer = new T.WebGLRenderer({ canvas, antialias: true }); } catch (e) { document.body.insertAdjacentHTML("beforeend", '<div id="no3d">이 브라우저는 3D(WebGL)를 지원하지 않아요.</div>'); return noop; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = T.sRGBEncoding;
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(55, 1, .1, 300);
+  scene.fog = new T.FogExp2(0x2aa6d6, .018);
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const sm = x => x * x * (3 - 2 * x);
+  const SC = .25, FLOOR = -72;
+  const FOGS = new T.Color(0x2aa6d6), FOGD = new T.Color(0x01050b);
+
+  // ---------- 불빛 ----------
+  const hemi = new T.HemisphereLight(0xbfeaff, 0x0a3a5a, .9); scene.add(hemi);
+  const sun = new T.DirectionalLight(0xfff2d0, 1.1); sun.position.set(8, 40, 12); scene.add(sun);
+  const lamp = new T.PointLight(0xcfeaff, 0, 28, 1.5); scene.add(lamp);
+
+  // ---------- 질감(그림) ----------
+  function sprite(draw) { const c = document.createElement("canvas"); c.width = c.height = 64; draw(c.getContext("2d")); return new T.CanvasTexture(c); }
+  const glowTex = sprite(g => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 30); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(.5, "rgba(255,255,255,.3)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+  const bubTex = sprite(g => { g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth = 4; g.beginPath(); g.arc(32, 32, 26, 0, 7); g.stroke(); g.fillStyle = "rgba(255,255,255,.18)"; g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(23, 22, 5, 0, 7); g.fill(); });
+
+  // ---------- 수면 · 빛줄기 ----------
+  const surfGeo = new T.PlaneGeometry(500, 500, 50, 50); surfGeo.rotateX(-Math.PI / 2);
+  const surf = new T.Mesh(surfGeo, new T.MeshBasicMaterial({ color: 0xbdf1ff, transparent: true, opacity: .6, side: T.DoubleSide, depthWrite: false }));
+  scene.add(surf);
+  const sBase = Float32Array.from(surfGeo.attributes.position.array);
+  const glare = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xfff1c0, blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 }));
+  glare.scale.set(70, 70, 1); glare.position.set(0, 1.5, -12); scene.add(glare);
+  const rays = [];
+  for (let i = 0; i < 8; i++) {
+    const m = new T.Mesh(new T.CylinderGeometry(.3, 4.2, 48, 16, 1, true), new T.MeshBasicMaterial({ color: 0xcff6ff, transparent: true, opacity: .08, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+    m.position.set(-24 + i * 7 + rnd(-2, 2), -22, rnd(-26, 4)); m.rotation.z = .2; m.userData.ph = rnd(0, 6); scene.add(m); rays.push(m);
+  }
+  // 구조선(보트) : 탈출하면 수면 위에 보여요
+  const boat = new T.Group();
+  const hull = new T.Mesh(new T.SphereGeometry(1, 16, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new T.MeshStandardMaterial({ color: 0xe9e1cf, roughness: .6 }));
+  hull.scale.set(4, 1.1, 1.5); hull.rotation.x = Math.PI; hull.position.y = .9; boat.add(hull);
+  const cab = new T.Mesh(new T.BoxGeometry(1.6, .9, 1), new T.MeshStandardMaterial({ color: 0xff5a3c })); cab.position.set(-.6, 1.5, 0); boat.add(cab);
+  boat.position.set(-7, 0, -8); scene.add(boat);
+
+  // ---------- 바닥 · 바위 · 산호 · 해초 ----------
+  const fh = (x, z) => Math.sin(x * .07) * 1.6 + Math.cos(z * .09) * 1.4 + Math.sin((x + z) * .2) * .5;
+  const fg = new T.PlaneGeometry(400, 400, 90, 90); fg.rotateX(-Math.PI / 2);
+  const fp = fg.attributes.position, fcol = new Float32Array(fp.count * 3);
+  for (let i = 0; i < fp.count; i++) {
+    const x = fp.getX(i), z = fp.getZ(i); fp.setY(i, fh(x, z));
+    const v = .85 + .15 * Math.sin(x * .3) * Math.cos(z * .25); fcol.set([.56 * v, .5 * v, .38 * v], i * 3);
+  }
+  fg.setAttribute("color", new T.BufferAttribute(fcol, 3)); fg.computeVertexNormals();
+  const floor = new T.Mesh(fg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); floor.position.y = FLOOR; scene.add(floor);
+  const props = new T.Group(); props.position.y = FLOOR; scene.add(props);
+  for (let i = 0; i < 40; i++) {
+    const r = new T.Mesh(new T.IcosahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: new T.Color().setHSL(.08, .15, rnd(.18, .32)), flatShading: true, roughness: 1 }));
+    const x = rnd(-55, 55), z = rnd(-45, 25); r.scale.set(rnd(.8, 3), rnd(.6, 2.2), rnd(.8, 3)); r.position.set(x, fh(x, z) + .3, z); r.rotation.set(rnd(0, 3), rnd(0, 3), 0); props.add(r);
+  }
+  const coralCols = [0xff5d8f, 0xff8a3d, 0xb36cff, 0xffd23d];
+  for (let i = 0; i < 30; i++) {
+    const g = new T.Group(), c = coralCols[i % 4], x = rnd(-50, 50), z = rnd(-40, 20);
+    const mat = new T.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: .25, roughness: .6 });
+    for (let k = 0; k < 7; k++) { const cone = new T.Mesh(new T.ConeGeometry(.28, rnd(1.4, 3.2), 7), mat); cone.position.set(rnd(-.8, .8), 1, rnd(-.8, .8)); cone.rotation.set(rnd(-.5, .5), 0, rnd(-.5, .5)); g.add(cone); }
+    g.position.set(x, fh(x, z), z); props.add(g);
+  }
+  const weeds = [];
+  for (let i = 0; i < 80; i++) {
+    const geo = new T.PlaneGeometry(.55, 5, 1, 8), x = rnd(-50, 50), z = rnd(-40, 22);
+    const cols = new Float32Array(geo.attributes.position.count * 3);
+    for (let v = 0; v < geo.attributes.position.count; v++) { const t = (geo.attributes.position.getY(v) + 2.5) / 5; cols.set([.05 + .1 * t, .25 + .4 * t, .1 + .1 * t], v * 3); }
+    geo.setAttribute("color", new T.BufferAttribute(cols, 3)); geo.translate(0, 2.5, 0);
+    const m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .8 }));
+    m.position.set(x, fh(x, z), z); m.rotation.y = rnd(0, 3); m.userData = { base: Float32Array.from(geo.attributes.position.array), ph: rnd(0, 6), h: rnd(.7, 1.6) }; m.scale.y = m.userData.h; props.add(m); weeds.push(m);
+  }
+
+  // ---------- 잠수부 ----------
+  function limb(len, rad, mat) { const m = new T.Mesh(new T.CylinderGeometry(rad, rad * .85, len, 10), mat); m.rotation.z = Math.PI / 2; m.position.x = len / 2; return m; }
+  const diver = new T.Group();
+  const suit = new T.MeshStandardMaterial({ color: 0xff7a1a, roughness: .5 }), dark = new T.MeshStandardMaterial({ color: 0x1b2230, roughness: .7 });
+  const skin = new T.MeshStandardMaterial({ color: 0xf1c9a5, roughness: .6 }), steel = new T.MeshStandardMaterial({ color: 0xc3ced6, metalness: .7, roughness: .3 });
+  const torso = new T.Mesh(new T.SphereGeometry(.42, 20, 14), suit); torso.scale.set(1.6, .85, .9); diver.add(torso);
+  const stripe = new T.Mesh(new T.CylinderGeometry(.37, .37, .12, 16), new T.MeshStandardMaterial({ color: 0xfff1a8 })); stripe.rotation.z = Math.PI / 2; stripe.position.x = .1; stripe.scale.set(1, 1, 1); diver.add(stripe);
+  const head = new T.Mesh(new T.SphereGeometry(.27, 18, 14), skin); head.position.set(.92, .06, 0); diver.add(head);
+  const hood = new T.Mesh(new T.SphereGeometry(.285, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), dark); hood.position.set(.9, .08, 0); hood.rotation.z = -.5; diver.add(hood);
+  const mask = new T.Mesh(new T.SphereGeometry(.2, 14, 10), new T.MeshStandardMaterial({ color: 0x7fd0ff, transparent: true, opacity: .65, metalness: .6, roughness: .1 })); mask.scale.set(.55, .8, 1.25); mask.position.set(1.12, .08, 0); diver.add(mask);
+  const tank = new T.Group();
+  for (const z of [-.13, .13]) { const c = new T.Mesh(new T.CylinderGeometry(.14, .14, .95, 14), steel); c.rotation.z = Math.PI / 2; c.position.set(-.05, .44, z); tank.add(c); }
+  diver.add(tank);
+  const regulator = new T.Mesh(new T.SphereGeometry(.07, 8, 6), dark); regulator.position.set(1.18, -.08, 0); diver.add(regulator);
+  const arms = [], legs = [];
+  for (const side of [-1, 1]) {
+    const a = new T.Group(); a.position.set(.55, .1, side * .4); a.add(limb(.62, .1, suit)); const hand = new T.Mesh(new T.SphereGeometry(.09, 8, 6), skin); hand.position.x = .64; a.add(hand); diver.add(a); arms.push(a);
+    const l = new T.Group(); l.position.set(-.62, -.05, side * .16); l.rotation.z = Math.PI; l.add(limb(.55, .13, suit));
+    const shin = new T.Group(); shin.position.x = .55; shin.add(limb(.5, .1, dark));
+    const fin = new T.Mesh(new T.BoxGeometry(.5, .04, .3), new T.MeshStandardMaterial({ color: 0xffd23d })); fin.position.x = .72; shin.add(fin); l.add(shin); l.userData.shin = shin; diver.add(l); legs.push(l);
+  }
+  const spot = new T.SpotLight(0xe8fbff, 0, 46, .55, .5, 1); spot.position.set(1.1, .1, 0); const spotT = new T.Object3D(); spotT.position.set(12, 0, 0);
+  diver.add(spot); diver.add(spotT); spot.target = spotT;
+  diver.scale.setScalar(1.15); scene.add(diver);
+
+  // ---------- 물고기 · 해파리 · 바다거북 · 가오리 · 아귀 ----------
+  function fishGeo(sp) {
+    const g = new T.SphereGeometry(.5, 14, 10); g.scale(.32, .5, 1.0);
+    const p = g.attributes.position, c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), z = p.getZ(i); let col;
+      if (sp === 0) { col = (Math.abs(z - .22) < .05 || Math.abs(z + .08) < .05) ? [1, 1, 1] : [1, .45, .08]; }
+      else if (sp === 1) { col = y > .18 ? [.04, .1, .45] : [.1, .4, .95]; }
+      else if (sp === 2) { col = [1, .85 - .1 * Math.abs(z), .1]; }
+      else { const k = clamp((y + .3) / .6, 0, 1); col = [lerp(.9, .45, k), lerp(.95, .58, k), lerp(1, .7, k)]; }
+      c.set(col, i * 3);
+    }
+    g.setAttribute("color", new T.BufferAttribute(c, 3)); return g;
+  }
+  const fGeos = [0, 1, 2, 3].map(fishGeo), tailCols = [0xff7a1a, 0xffd23d, 0xffcf20, 0x9fb0c2];
+  function makeFish(sp) {
+    const g = new T.Group();
+    g.add(new T.Mesh(fGeos[sp], new T.MeshStandardMaterial({ vertexColors: true, roughness: .35, metalness: .1 })));
+    const tg = new T.Group(); tg.position.z = -.48;
+    const tail = new T.Mesh(new T.ConeGeometry(.28, .55, 4), new T.MeshStandardMaterial({ color: tailCols[sp], roughness: .5 })); tail.rotation.x = Math.PI / 2 + Math.PI; tail.position.z = -.27; tail.scale.x = .25; tg.add(tail); g.add(tg); g.userData.tail = tg;
+    const fin = new T.Mesh(new T.ConeGeometry(.12, .35, 4), tail.material); fin.position.set(0, .5, .05); fin.rotation.x = -.3; fin.scale.x = .2; g.add(fin);
+    for (const s of [-1, 1]) { const e = new T.Mesh(new T.SphereGeometry(.07, 8, 6), new T.MeshBasicMaterial({ color: 0x050505 })); e.position.set(s * .15, .12, .38); g.add(e); }
+    g.scale.setScalar(1.6); return g;
+  }
+  const schools = [];
+  for (let i = 0; i < 8; i++) {
+    const sp = i % 4, grp = { cx: rnd(-14, 14), cz: rnd(-16, -4), R: rnd(7, 20), w: rnd(.12, .3) * (i % 2 ? 1 : -1), y: -6 - i * 8.5, a: rnd(0, 6), fish: [] };
+    for (let k = 0; k < 6; k++) { const f = makeFish(sp); f.userData.o = [rnd(-2, 2), rnd(-1.5, 1.5), rnd(-2, 2)]; f.userData.ph = rnd(0, 6); scene.add(f); grp.fish.push(f); }
+    schools.push(grp);
+  }
+  const jellies = [], jCols = [0xff7ad9, 0x7ad9ff, 0xc08cff, 0xffa86b];
+  for (let i = 0; i < 16; i++) {
+    const col = jCols[i % 4], g = new T.Group();
+    const bell = new T.Mesh(new T.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: .7, transparent: true, opacity: .55, side: T.DoubleSide, roughness: .3, depthWrite: false }));
+    g.add(bell); g.userData.bell = bell;
+    const inner = new T.Mesh(new T.SphereGeometry(.6, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .35 })); g.add(inner);
+    g.userData.lines = [];
+    for (let k = 0; k < 10; k++) {
+      const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(new Float32Array(10 * 3), 3));
+      const l = new T.Line(geo, new T.LineBasicMaterial({ color: col, transparent: true, opacity: .75 })); l.userData = { a: k / 10 * Math.PI * 2 }; l.frustumCulled = false; g.add(l); g.userData.lines.push(l);
+    }
+    g.userData.ph = rnd(0, 6); g.userData.base = [rnd(-22, 22), -5 - i * 3.9, rnd(-20, 6)]; g.scale.setScalar(rnd(1.1, 2)); scene.add(g); jellies.push(g);
+  }
+  function makeTurtle() {
+    const g = new T.Group(), shellM = new T.MeshStandardMaterial({ color: 0x4d7a3a, roughness: .7, flatShading: true }), skinM = new T.MeshStandardMaterial({ color: 0x8fa85a, roughness: .8 });
+    const shell = new T.Mesh(new T.SphereGeometry(1, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), shellM); shell.scale.set(1.1, .55, 1.4); g.add(shell);
+    const belly = new T.Mesh(new T.SphereGeometry(1, 10, 6), new T.MeshStandardMaterial({ color: 0xe6d9a8 })); belly.scale.set(1.0, .2, 1.3); g.add(belly);
+    const head = new T.Mesh(new T.SphereGeometry(.34, 12, 10), skinM); head.position.set(0, .05, 1.6); head.scale.z = 1.25; g.add(head);
+    for (const s of [-1, 1]) { const e = new T.Mesh(new T.SphereGeometry(.06, 8, 6), new T.MeshBasicMaterial({ color: 0 })); e.position.set(s * .2, .15, 1.78); g.add(e); }
+    g.userData.fl = [];
+    for (const [px, pz, sx, side] of [[.95, .7, .9, 1], [-.95, .7, .9, -1], [.7, -.9, .55, 1], [-.7, -.9, .55, -1]]) {
+      const p = new T.Group(); p.position.set(px, -.05, pz); const f = new T.Mesh(new T.SphereGeometry(1, 10, 6), skinM); f.scale.set(sx, .09, .35); f.position.x = side * sx * .85; p.add(f); p.userData.side = side; g.add(p); g.userData.fl.push(p);
+    }
+    g.scale.setScalar(1.7); return g;
+  }
+  const turtles = [0, 1].map(i => { const t = makeTurtle(); t.userData = { ...t.userData, R: 24 + i * 8, y: -14 - i * 13, a: i * 3, w: .06 * (i ? -1 : 1) }; scene.add(t); return t; });
+  const manta = (() => {
+    const g = new T.Group(), top = new T.MeshStandardMaterial({ color: 0x2b3d57, roughness: .5, side: T.DoubleSide });
+    const body = new T.Mesh(new T.SphereGeometry(1, 16, 10), top); body.scale.set(1.2, .28, 1.8); g.add(body);
+    const bel = new T.Mesh(new T.SphereGeometry(1, 16, 10), new T.MeshStandardMaterial({ color: 0xe8eef2 })); bel.scale.set(1.1, .2, 1.7); bel.position.y = -.1; g.add(bel);
+    const shape = new T.Shape(); shape.moveTo(0, .8); shape.quadraticCurveTo(1.8, 1.0, 3.8, -.4); shape.quadraticCurveTo(2.0, -.3, 0, -1.0); shape.closePath();
+    const wg = new T.ShapeGeometry(shape); wg.rotateX(Math.PI / 2);
+    g.userData.wings = [];
+    for (const s of [1, -1]) { const p = new T.Group(); p.position.x = s * .9; const w = new T.Mesh(wg, top); w.scale.x = s; p.add(w); p.userData.s = s; g.add(p); g.userData.wings.push(p); }
+    const tail = new T.Mesh(new T.ConeGeometry(.08, 2.8, 6), top); tail.rotation.x = -Math.PI / 2; tail.position.z = -3.1; g.add(tail);
+    g.scale.setScalar(1.6); g.userData.R = 30; g.userData.y = -26; scene.add(g); return g;
+  })();
+  const angler = (() => {
+    const g = new T.Group(), skinM = new T.MeshStandardMaterial({ color: 0x2a1d3d, roughness: .6, flatShading: true }), toothM = new T.MeshStandardMaterial({ color: 0xf4f1e6 });
+    const head = new T.Mesh(new T.SphereGeometry(1.1, 16, 12), skinM); head.scale.set(1, .9, 1.2); g.add(head);
+    const jaw = new T.Group(); jaw.position.set(0, -.25, .1); jaw.rotation.x = .35;
+    const jm = new T.Mesh(new T.SphereGeometry(1, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), skinM); jm.scale.set(.95, .5, 1.25); jm.position.z = .25; jaw.add(jm);
+    for (let i = 0; i < 12; i++) { const a = -Math.PI * .4 + i / 11 * Math.PI * .8 + Math.PI / 2; const t = new T.Mesh(new T.ConeGeometry(.07, .4, 5), toothM); t.position.set(Math.cos(a) * .9, .1, .25 + Math.sin(a) * 1.2 * .9); jaw.add(t); }
+    g.add(jaw);
+    for (let i = 0; i < 12; i++) { const a = i / 11 * Math.PI - Math.PI; const t = new T.Mesh(new T.ConeGeometry(.07, .38, 5), toothM); t.rotation.x = Math.PI; t.position.set(Math.cos(a) * .8, -.3, .45 + Math.abs(Math.sin(a)) * .8); g.add(t); }
+    for (const s of [-1, 1]) { const e = new T.Mesh(new T.SphereGeometry(.14, 8, 6), new T.MeshBasicMaterial({ color: 0xffe14a })); e.position.set(s * .55, .35, .8); g.add(e); }
+    const curve = new T.CatmullRomCurve3([new T.Vector3(0, .9, .5), new T.Vector3(0, 2.2, .9), new T.Vector3(0, 2.2, 2.0)]);
+    g.add(new T.Mesh(new T.TubeGeometry(curve, 12, .05, 5), skinM));
+    const bulb = new T.Mesh(new T.SphereGeometry(.28, 12, 10), new T.MeshBasicMaterial({ color: 0xbaff7a })); bulb.position.set(0, 2.2, 2.0); g.add(bulb);
+    const gl = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xbaff7a, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); gl.scale.set(4, 4, 1); gl.position.copy(bulb.position); g.add(gl);
+    const pl = new T.PointLight(0xaaff88, 2.2, 24, 1.5); pl.position.copy(bulb.position); g.add(pl);
+    const tail = new T.Mesh(new T.ConeGeometry(.6, 1.6, 5), skinM); tail.rotation.x = -Math.PI / 2; tail.position.z = -1.9; tail.scale.x = .4; g.add(tail);
+    g.scale.setScalar(1.5); scene.add(g); return g;
+  })();
+
+  // ---------- 상어 (무섭게) ----------
+  const shark = (() => {
+    const g = new T.Group(), L = 9, R = 1.15, N = 48, M = 24;
+    const prof = s => { if (s < .2) { const u = 1 - s / .2; return R * Math.sqrt(Math.max(0, 1 - u * u)) * .98; } if (s < .42) return R; return R * (1 - .9 * sm(clamp((s - .42) / .55, 0, 1))); };
+    const cnt = (N + 1) * (M + 1), base = new Float32Array(cnt * 3), pos = new Float32Array(cnt * 3), col = new Float32Array(cnt * 3), idx = [];
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) {
+      const s = i / N, r = prof(s), th = j / M * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th), k = i * (M + 1) + j;
+      base.set([r * .9 * st, r * ct * (ct > 0 ? 1 : .82), (.5 - s) * L], k * 3);
+      const t = sm(clamp((.18 - ct) / .35, 0, 1)); col.set([lerp(.2, .88, t), lerp(.27, .92, t), lerp(.33, .94, t)], k * 3);
+    }
+    const iA = 1, iB = 14, jA = 8, jB = 16;
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
+      if (i >= iA && i < iB && j >= jA && j < jB) continue;
+      const a = i * (M + 1) + j, b = a + M + 1; idx.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+    pos.set(base);
+    const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.BufferAttribute(pos, 3)); geo.setAttribute("color", new T.BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    const bodyM = new T.MeshStandardMaterial({ vertexColors: true, roughness: .38, metalness: .08 });
+    g.add(new T.Mesh(geo, bodyM));
+    const finM = new T.MeshStandardMaterial({ color: 0x2d3c47, roughness: .5, side: T.DoubleSide }), toothM = new T.MeshStandardMaterial({ color: 0xf6f3e8, roughness: .3 });
+    // 입 안(어두운 붉은색)
+    const cav = new T.Mesh(new T.SphereGeometry(1, 16, 12), new T.MeshStandardMaterial({ color: 0x4a0510, emissive: 0x240004, roughness: .8 }));
+    const zc = (.5 - (iA + iB) / 2 / N) * L; cav.scale.set(R * .62, R * .5, L * .14); cav.position.set(0, -R * .2, zc); g.add(cav);
+    // 위턱 이빨: 구멍 가장자리에 줄지어
+    const tp = (i, j) => { const k = (i * (M + 1) + j) * 3; return [base[k], base[k + 1], base[k + 2]]; };
+    const edge = []; for (let j = jA; j <= jB; j++) edge.push(tp(iA, j)); for (let i = iA + 1; i <= iB; i++) { edge.push(tp(i, jA)); edge.push(tp(i, jB)); }
+    edge.forEach((p, n) => { const t = new T.Mesh(new T.ConeGeometry(.09, .45 + (n % 2) * .22, 6), toothM); t.rotation.x = Math.PI; t.position.set(p[0] * .93, p[1] * .93 - .12, p[2]); g.add(t); });
+    // 아래턱(경첩)
+    const Lj = (iB - iA) / N * L, hz = (.5 - iB / N) * L, jaw = new T.Group(); jaw.position.set(0, -R * .55, hz);
+    const jm = new T.Mesh(new T.SphereGeometry(1, 22, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new T.MeshStandardMaterial({ color: 0xdfe5e8, roughness: .45, side: T.DoubleSide }));
+    jm.scale.set(R * .66, R * .45, Lj / 2); jm.position.z = Lj / 2; jaw.add(jm);
+    for (let n = 0; n < 30; n++) { const a = n / 30 * Math.PI * 2, x = R * .66 * Math.cos(a), z = Lj / 2 + Lj / 2 * Math.sin(a); if (z < Lj * .3) continue;
+      const t = new T.Mesh(new T.ConeGeometry(.08, .4 + (n % 2) * .2, 6), toothM); t.position.set(x * .95, .12, z); jaw.add(t); }
+    g.add(jaw);
+    // 지느러미
+    const extr = (shape, d) => { const e = new T.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false }); e.translate(0, 0, -d / 2); return e; };
+    const ds = new T.Shape(); ds.moveTo(0, 0); ds.quadraticCurveTo(.3, 1.3, 1.8, 2.5); ds.quadraticCurveTo(1.55, 1.0, 2.5, 0); ds.lineTo(0, 0);
+    const dorsal = new T.Mesh(extr(ds, .14), finM); dorsal.rotation.y = Math.PI / 2; dorsal.position.set(0, R * .95, 1.1); g.add(dorsal);
+    const ps = new T.Shape(); ps.moveTo(0, 0); ps.quadraticCurveTo(.3, -1.2, 1.3, -2.1); ps.quadraticCurveTo(1.0, -.9, 1.8, -.2); ps.lineTo(0, 0);
+    for (const s of [1, -1]) { const w = new T.Group(); w.position.set(s * R * .7, -R * .55, 1.3); w.rotation.z = s * .6; const m = new T.Mesh(extr(ps, .1), finM); m.rotation.y = Math.PI / 2; w.add(m); g.add(w); }
+    const tg = new T.Group(); tg.position.z = -L / 2; const cs = new T.Shape(); cs.moveTo(0, 0); cs.quadraticCurveTo(.5, 1.0, 1.6, 2.9); cs.quadraticCurveTo(1.45, 1.0, 1.1, .1); cs.quadraticCurveTo(1.5, -.6, 1.4, -1.8); cs.quadraticCurveTo(.5, -.5, 0, 0);
+    const caud = new T.Mesh(extr(cs, .12), finM); caud.rotation.y = Math.PI / 2; tg.add(caud); g.add(tg);
+    // 눈(붉게 빛남) · 눈썹 · 아가미
+    const eyeM = new T.MeshBasicMaterial({ color: 0xff1a1a }), eyes = [];
+    for (const s of [-1, 1]) {
+      const e = new T.Mesh(new T.SphereGeometry(.17, 12, 10), eyeM); e.position.set(s * R * .82, R * .4, 3.05); g.add(e);
+      const pu = new T.Mesh(new T.SphereGeometry(.1, 8, 8), new T.MeshBasicMaterial({ color: 0 })); pu.scale.set(.25, 1.3, .5); pu.position.set(s * (R * .82 + .12), R * .4, 3.12); g.add(pu);
+      const gl = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xff2020, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); gl.scale.set(1.8, 1.8, 1); gl.position.copy(e.position); g.add(gl); eyes.push(gl);
+      const br = new T.Mesh(new T.BoxGeometry(.45, .09, .3), new T.MeshStandardMaterial({ color: 0x0e151a })); br.position.set(s * R * .7, R * .66, 3.05); br.rotation.z = -s * .45; g.add(br);
+      for (let k = 0; k < 5; k++) { const gs = new T.Mesh(new T.BoxGeometry(.05, .75, .07), new T.MeshStandardMaterial({ color: 0x141b20 })); gs.position.set(s * R * .9, .1, 2.0 - k * .3); gs.rotation.z = s * .05; g.add(gs); }
+    }
+    g.userData = { geo, base, pos, N, M, L, jaw, tg, eyes, eyeM };
+    g.scale.setScalar(.85); g.visible = false; scene.add(g); return g;
+  })();
+  function bendShark(t, amp, w) {
+    const u = shark.userData, p = u.pos, b = u.base, N = u.N, M = u.M;
+    const xo = s => amp * sm(clamp((s - .25) / .75, 0, 1)) * Math.sin(t * w - s * 4.5);
+    for (let i = 0; i <= N; i++) { const o = xo(i / N); for (let j = 0; j <= M; j++) { const k = (i * (M + 1) + j) * 3; p[k] = b[k] + o; } }
+    u.geo.attributes.position.needsUpdate = true; u.geo.computeVertexNormals();
+    u.tg.position.x = xo(1); u.tg.rotation.y = -Math.atan((xo(1) - xo(.96)) / (.04 * u.L));
+  }
+
+  // ---------- 입자: 해양설(눈) · 기포 · 피 ----------
+  const snowN = 500, snowP = new Float32Array(snowN * 3);
+  for (let i = 0; i < snowN; i++) snowP.set([rnd(-30, 30), rnd(-30, 30), rnd(-30, 30)], i * 3);
+  const snow = new T.Points(new T.BufferGeometry(), new T.PointsMaterial({ size: .11, color: 0xffffff, transparent: true, opacity: .55, depthWrite: false }));
+  snow.geometry.setAttribute("position", new T.BufferAttribute(snowP, 3)); snow.frustumCulled = false; scene.add(snow);
+  const BN = 90, bubP = new Float32Array(BN * 3).fill(-9999), bubV = new Float32Array(BN), bubL = new Float32Array(BN);
+  const bubbles = new T.Points(new T.BufferGeometry(), new T.PointsMaterial({ size: .3, map: bubTex, transparent: true, depthWrite: false, alphaTest: .02 }));
+  bubbles.geometry.setAttribute("position", new T.BufferAttribute(bubP, 3)); bubbles.frustumCulled = false; scene.add(bubbles);
+  let bi = 0;
+  function bubble(x, y, z, v) { bubP.set([x, y, z], bi * 3); bubV[bi] = v; bubL[bi] = 6; bi = (bi + 1) % BN; }
+  const BL = 160, bloodP = new Float32Array(BL * 3).fill(-9999), bloodV = new Float32Array(BL * 3);
+  const blood = new T.Points(new T.BufferGeometry(), new T.PointsMaterial({ size: 1.4, map: glowTex, color: 0xb00010, transparent: true, opacity: .85, depthWrite: false }));
+  blood.geometry.setAttribute("position", new T.BufferAttribute(bloodP, 3)); blood.frustumCulled = false; scene.add(blood);
+
+  // ---------- 상태 ----------
+  const V = T.Vector3, dpos = new V(), tmpV = new V();
+  let t = 0, d, dc, Y, vy, shake, dead, atk, esc, flashRed, sharkA, sharkR, sharkMouth, bt, sinceEsc, bannerOn;
+  const hudDepth = $("depth"), gaugeI = document.querySelector("#gauge i"), banner = $("banner"), redEl = $("red");
+  const api = { onAttackEnd: null };
+  function setBanner(html, win) { banner.innerHTML = html; banner.className = (win ? "win " : "") + "show"; bannerOn = true; }
+  function reset() {
+    d = 40; dc = 40; Y = -dc * SC; vy = 0; shake = 0; dead = false; atk = null; esc = false; flashRed = 0; sharkA = rnd(0, 6); sharkR = 40; sharkMouth = .12; bt = 0; sinceEsc = 0;
+    shark.visible = false; diver.visible = true; bloodP.fill(-9999); blood.geometry.attributes.position.needsUpdate = true;
+    banner.className = ""; bannerOn = false; redEl.style.opacity = 0; api.onAttackEnd = null;
+  }
+  api.reset = reset;
+  api.react = ok => {
+    if (ok) { d = Math.max(5, d - 25); for (let i = 0; i < 8; i++) bubble(dpos.x + rnd(-.5, .5), dpos.y + rnd(-.3, .3), rnd(-.5, .5), rnd(2, 4)); return; }
+    d += 70; shake = 1; flashRed = .6;
+    for (let i = 0; i < 26; i++) bubble(dpos.x + rnd(-1, 1), dpos.y + rnd(-.6, .6), rnd(-.8, .8), rnd(2, 6));
+    if (lives <= 0) {
+      dead = true; shark.visible = true;
+      atk = { t: 0, bit: false, start: new V(dpos.x + 2, dpos.y + 2, dpos.z - 34) };
+      shark.position.copy(atk.start);
+    }
+  };
+  api.escape = () => { esc = true; d = 0; sinceEsc = 0; };
+
+  function resize() { const w = window.innerWidth, h = window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  window.addEventListener("resize", resize); resize();
+
+  // ---------- 매 프레임 ----------
+  function update(dd) {
+    const prevY = Y; dc += (d - dc) * Math.min(1, dd * 2.2); Y = -dc * SC + (esc && dc < 4 ? .6 : 0);
+    vy = lerp(vy, (Y - prevY) / Math.max(dd, .001), Math.min(1, dd * 6));
+    const k = clamp(dc / 300, 0, 1);
+    shake = Math.max(0, shake - dd * 1.4); flashRed = Math.max(0, flashRed - dd * 1.1);
+    scene.fog.color.copy(FOGS).lerp(FOGD, Math.pow(k, .8)); scene.background = scene.fog.color;
+    scene.fog.density = esc && dc < 20 ? .012 : lerp(.018, .052, k);
+    hemi.intensity = lerp(.95, .1, k); sun.intensity = lerp(1.15, 0, clamp(k * 1.4, 0, 1)); sun.position.set(8, Y + 40, 12);
+    lamp.intensity = lerp(.3, 1.8, k); spot.intensity = lerp(.5, 2.6, k);
+    // 잠수부
+    const panic = lives <= 1 && !esc ? 1.8 : 1;
+    diver.position.set(Math.sin(t * .7) * .4, Y + Math.sin(t * 1.6) * .12, 0); dpos.copy(diver.position);
+    diver.rotation.z = lerp(diver.rotation.z, clamp(vy * .12, -.6, .6), .1); diver.rotation.y = Math.sin(t * .5) * .15;
+    lamp.position.set(dpos.x, dpos.y + 1, dpos.z + 2);
+    legs.forEach((l, i) => { l.rotation.z = Math.PI + Math.sin(t * 7 * panic + i * 2.4) * .45; l.userData.shin.rotation.z = Math.sin(t * 7 * panic + i * 2.4 + 1) * .4; });
+    arms.forEach((a, i) => { a.rotation.z = -.2 + Math.sin(t * 3.5 * panic + i * 3) * .35; });
+    // 기포
+    bt += dd; if (bt > .28 / panic && diver.visible) { bt = 0; bubble(dpos.x + 1.3, dpos.y + .05, dpos.z + rnd(-.1, .1), rnd(1.8, 3)); }
+    for (let i = 0; i < BN; i++) { if (bubL[i] > 0) { bubL[i] -= dd; bubP[i * 3 + 1] += bubV[i] * dd; bubP[i * 3] += Math.sin(t * 4 + i) * .004; if (bubL[i] <= 0 || bubP[i * 3 + 1] > 1) bubP[i * 3 + 1] = -9999; } }
+    bubbles.geometry.attributes.position.needsUpdate = true;
+    snow.position.set(dpos.x, Y, 0); for (let i = 0; i < snowN; i++) { const j = i * 3 + 1; snowP[j] = ((snowP[j] - dd * .35 + 30) % 60 + 60) % 60 - 30; }
+    snow.geometry.attributes.position.needsUpdate = true; snow.material.opacity = lerp(.5, .8, k);
+    // 수면 · 빛줄기 · 구조선
+    if (dc < 200) { const p = surfGeo.attributes.position; for (let i = 0; i < p.count; i++) { const x = sBase[i * 3], z = sBase[i * 3 + 2]; p.setY(i, Math.sin(x * .18 + t * 1.2) * .25 + Math.cos(z * .22 + t * .9) * .25); } p.needsUpdate = true; }
+    surf.material.opacity = esc ? .5 : .6;
+    rays.forEach(r => { r.material.opacity = Math.max(0, .09 * (1 - k * 1.2)) * (.7 + .3 * Math.sin(t * .8 + r.userData.ph)); r.position.y = Math.max(-22, Y - 2) ; });
+    glare.material.opacity = esc ? clamp(1 - (Y + 4) / -4, 0, 1) * .8 : 0;
+    boat.position.y = Math.sin(t * 1.3) * .12; boat.rotation.z = Math.sin(t * 1.1) * .04;
+    // 생물
+    schools.forEach(s => { s.a += s.w * dd; s.fish.forEach(f => { const a = s.a + f.userData.o[0] * .02, u = f.userData; f.position.set(s.cx + Math.cos(a) * s.R + u.o[0], s.y + u.o[1] + Math.sin(t * .8 + u.ph) * .5, s.cz + Math.sin(a) * s.R + u.o[2]); const dir = Math.sign(s.w); f.rotation.y = Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir); f.userData.tail.rotation.y = Math.sin(t * 10 + u.ph) * .55; }); });
+    jellies.forEach(j => { const u = j.userData, ph = u.ph; j.position.set(u.base[0] + Math.sin(t * .3 + ph) * 2, u.base[1] + Math.sin(t * .6 + ph) * 1.2, u.base[2]);
+      u.bell.scale.set(1, .75 + .12 * Math.sin(t * 2 + ph), 1);
+      u.lines.forEach((l, n) => { const a = l.userData.a, p = l.geometry.attributes.position; for (let q = 0; q < 10; q++) p.setXYZ(q, Math.cos(a) * .75 * (1 - q * .03) + Math.sin(t * 1.5 + q * .5 + ph) * .04 * q, -q * .28, Math.sin(a) * .75 * (1 - q * .03) + Math.cos(t * 1.3 + q * .4 + ph) * .04 * q); p.needsUpdate = true; }); });
+    turtles.forEach(tu => { const u = tu.userData; u.a += u.w * dd; tu.position.set(Math.cos(u.a) * u.R, u.y + Math.sin(t * .5 + u.a) * 1, -8 + Math.sin(u.a) * u.R); const dir = Math.sign(u.w); tu.rotation.y = Math.atan2(-Math.sin(u.a) * dir, Math.cos(u.a) * dir); u.fl.forEach((f, i) => { f.rotation.z = f.userData.side * Math.sin(t * 2 + (i > 1 ? 1 : 0)) * .55; }); });
+    { const u = manta.userData; u.a = (u.a || 0) + .09 * dd; manta.position.set(Math.cos(u.a) * u.R, u.y + Math.sin(t * .4) * 1.5, -10 + Math.sin(u.a) * u.R); manta.rotation.y = Math.atan2(-Math.sin(u.a) * -1, Math.cos(u.a) * -1) + Math.PI; u.wings.forEach(w => { w.rotation.z = w.userData.s * Math.sin(t * 1.4) * .4; }); }
+    angler.position.set(Math.cos(t * .1) * 11, -50 + Math.sin(t * .4) * 3, -6 + Math.sin(t * .1) * 9); angler.rotation.y = -t * .1 + Math.PI;
+    weeds.forEach(w => { const p = w.geometry.attributes.position, b = w.userData.base; for (let i = 0; i < p.count; i++) { const y = b[i * 3 + 1], h = y / 5; p.setX(i, b[i * 3] + Math.sin(t * 1.2 + w.userData.ph + y * .6) * h * h * .9); } p.needsUpdate = true; });
+    // 상어
+    if (!dead) {
+      const lv = esc ? 9 : lives;
+      if (lv >= 3) { sharkR = lerp(sharkR, 40, dd * .8); } else if (lv === 2) { sharkR = lerp(sharkR, 23, dd * .8); } else if (lv === 1) { sharkR = lerp(sharkR, 11, dd * .8); } else sharkR = lerp(sharkR, 90, dd);
+      shark.visible = lv < 9 && !esc || (esc && sharkR < 80);
+      if (esc) sharkR = lerp(sharkR, 120, dd * .4);
+      const w = lv === 1 ? .55 : lv === 2 ? .35 : .22; sharkA += w * dd;
+      shark.position.set(dpos.x + Math.cos(sharkA) * sharkR, dpos.y + (lv === 1 ? Math.sin(t * .9) * 1.2 : 2 + Math.sin(t * .4) * 2), dpos.z + Math.sin(sharkA) * sharkR);
+      tmpV.set(shark.position.x - Math.sin(sharkA) * 5 * -1, shark.position.y, shark.position.z + Math.cos(sharkA) * 5 * -1); tmpV.set(shark.position.x + Math.sin(sharkA) * 5, shark.position.y, shark.position.z - Math.cos(sharkA) * 5); shark.lookAt(tmpV);
+      sharkMouth = lv === 1 ? .22 + .12 * Math.sin(t * 2) : .1;
+      bendShark(t, .55, 3.2);
+      shark.userData.eyes.forEach(e => { e.material.opacity = lv <= 2 ? .9 : .35; });
+    } else {
+      atk.t += dd; const a = atk;
+      const target = new V(dpos.x, dpos.y + .7, dpos.z - 2.5);
+      if (a.t < 1.5) { const p = a.t / 1.5, e = p * p * (.4 + .6 * p); shark.position.lerpVectors(a.start, target, e); shark.lookAt(target.x, target.y, target.z + 20); sharkMouth = lerp(.12, .95, sm(clamp(p * 1.3, 0, 1))); shake = Math.max(shake, p * .6); }
+      if (a.t >= 1.5 && !a.bit) {
+        a.bit = true; sharkMouth = .95; shake = 1.8; flashRed = 1; diver.visible = false; sfx.bite();
+        for (let i = 0; i < BL; i++) { bloodP.set([dpos.x + rnd(-.5, .5), dpos.y + rnd(-.5, .5), dpos.z + rnd(-.5, .5)], i * 3); bloodV.set([rnd(-1, 1) * 3, rnd(-.6, 1) * 3, rnd(-1, 1) * 3], i * 3); }
+      }
+      if (a.bit) {
+        const bt2 = a.t - 1.5; sharkMouth = bt2 < .18 ? lerp(.95, .05, bt2 / .18) : .05;
+        shark.position.z += dd * 2.5; shark.position.y -= dd * .3;
+        for (let i = 0; i < BL * 3; i++) { bloodP[i] += bloodV[i] * dd; bloodV[i] *= (1 - dd * 1.2); } blood.geometry.attributes.position.needsUpdate = true;
+        redEl.style.opacity = Math.min(.92, bt2 * .7);
+        if (bt2 > .5 && !bannerOn) setBanner("GAME OVER<small>상어에게 먹혔다…</small>", false);
+        if (bt2 > 1.6 && api.onAttackEnd) { const f = api.onAttackEnd; api.onAttackEnd = null; f(); }
+      }
+      bendShark(t, .5, 7);
+    }
+    shark.userData.jaw.rotation.x = sharkMouth;
+    // 위험 경고(목숨 1): 붉은 맥박
+    if (!dead) redEl.style.opacity = lives === 1 && !esc ? .12 + .1 * Math.sin(t * 5) + flashRed * .4 : flashRed * .35;
+    // 탈출
+    if (esc) { sinceEsc += dd; if (dc < 6 && !bannerOn) setBanner("탈출 성공!<small>수면에 도착했어요 🏝️</small>", true); }
+    // HUD
+    hudDepth.textContent = esc && dc < 6 ? "수면!" : "수심 " + Math.round(dc) + "m"; gaugeI.style.top = clamp(dc / 300, 0, 1) * 100 + "%";
+    // 카메라
+    const sh = shake * .35, sx = (Math.random() - .5) * sh, sy = (Math.random() - .5) * sh;
+    let cx = dpos.x + 4.8 + Math.sin(t * .3) * .8, cy = Y - .2 + Math.sin(t * .5) * .3, cz = 12.5;
+    let lx = dpos.x, ly = Y - 2.6, lz = 0;
+    if (esc && dc < 25) { cy = Y - 3.2; ly = Y + 1.2; cz = 11; }
+    if (dead) { cx = dpos.x + 3.5; cy = Y - .6; cz = 10; ly = Y + .6; if (atk && atk.t > .6) { const p = clamp((atk.t - .6) / 1, 0, 1); lx = lerp(lx, shark.position.x, .25 * p); } }
+    camera.position.set(cx + sx, cy + sy, cz); camera.lookAt(lx, ly, lz);
+  }
+
+  reset();
+  let last = performance.now();
+  (function loop(now) {
+    const dd = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; t += dd;
+    update(dd); renderer.render(scene, camera); requestAnimationFrame(loop);
+  })(last);
+  return api;
+})();
 
 showStart();
 </script>
