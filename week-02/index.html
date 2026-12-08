@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>용어 퀴즈</title>
+<style>
+  body { font-family: system-ui, "Malgun Gothic", sans-serif; max-width: 560px; margin: 0 auto; padding: 24px 16px; background: #f6f7fb; color: #222; }
+  h1 { font-size: 1.5rem; }
+  .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  button { font: inherit; padding: 10px 14px; margin: 4px 4px 4px 0; border: 1px solid #99a; border-radius: 8px; background: #fff; cursor: pointer; }
+  button:hover:enabled { background: #eef; }
+  button:disabled { cursor: default; opacity: .7; }
+  input[type=text] { font: inherit; padding: 9px; border: 1px solid #99a; border-radius: 8px; }
+  .opt { display: block; width: 100%; text-align: left; }
+  .ok { color: #0a7a2f; font-weight: bold; }
+  .no { color: #c0262d; font-weight: bold; }
+  .meta { color: #667; font-size: .9rem; margin-bottom: 8px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<h1>용어 퀴즈</h1>
+<div id="app" class="card"></div>
+
+<script>
+// ▼ 문제 목록: 지금은 예시예요. 실제 문제 목록으로 이 부분만 바꾸면 돼요.
+// type: "choice"(객관식) | "ox"(O/X) | "blank"(빈칸 쓰기)
+// answer: choice 는 보기 번호(0부터), ox 는 true/false, blank 는 글자
+const QUESTIONS = [
+  { part: "Part 1", type: "choice", q: "AI 에게 주는 부탁(질문·지시)을 가리키는 말은?", options: ["프롬프트", "브랜치", "커밋"], answer: 0, explain: "AI 에게 하는 부탁을 프롬프트라고 해요." },
+  { part: "Part 1", type: "ox", q: "부탁이 구체적일수록 AI 가 더 정확하게 답한다.", answer: true, explain: "대상·형식·조건을 적을수록 정확해져요." },
+  { part: "Part 1", type: "blank", q: "AI 가 답할 때 참고하는 앞선 대화나 자료를 (    ) 라고 한다. (두 글자 이상, 한글)", answer: "맥락", explain: "맥락(컨텍스트)이 충분해야 엉뚱한 답이 줄어요." },
+  { part: "Part 2", type: "choice", q: "작업 내용을 저장소에 기록하는 git 명령은?", options: ["push", "commit", "clone"], answer: 1, explain: "commit 은 변경 내용을 기록하는 거예요." },
+  { part: "Part 2", type: "ox", q: "main 은 이 저장소의 기본 브랜치다.", answer: true, explain: "CLAUDE.md 에 기본 브랜치는 main 이라고 적혀 있어요." },
+  { part: "Part 2", type: "blank", q: "웹페이지의 뼈대를 만드는 언어의 이름은? (영어 대문자 4자)", answer: "HTML", explain: "HTML 이 웹페이지의 구조를 만들어요." }
+];
+
+const app = document.getElementById("app");
+let list, idx, score;
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function showStart() {
+  const parts = [...new Set(QUESTIONS.map(x => x.part))];
+  app.innerHTML = "<p>풀고 싶은 Part 를 고르세요.</p>" +
+    parts.map(p => `<button data-part="${esc(p)}">${esc(p)}</button>`).join("") +
+    `<button data-part="">전체</button>`;
+  app.querySelectorAll("button").forEach(b => b.onclick = () => start(b.dataset.part));
+}
+
+function start(part) {
+  list = part ? QUESTIONS.filter(x => x.part === part) : QUESTIONS.slice();
+  idx = 0; score = 0;
+  showQuestion();
+}
+
+function showQuestion() {
+  const x = list[idx];
+  let input = "";
+  if (x.type === "choice") input = x.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join("");
+  else if (x.type === "ox") input = `<button data-v="true">O</button><button data-v="false">X</button>`;
+  else input = `<input type="text" id="txt" autocomplete="off"> <button id="send">확인</button>`;
+  app.innerHTML = `<div class="meta">${esc(x.part)} · ${idx + 1} / ${list.length}</div>
+    <p>${esc(x.q)}</p><div id="in">${input}</div><div id="fb"></div>`;
+  const inEl = document.getElementById("in");
+  if (x.type === "choice") inEl.querySelectorAll("button").forEach(b => b.onclick = () => judge(+b.dataset.i === x.answer));
+  else if (x.type === "ox") inEl.querySelectorAll("button").forEach(b => b.onclick = () => judge((b.dataset.v === "true") === x.answer));
+  else {
+    const t = document.getElementById("txt");
+    const go = () => judge(t.value.trim().toLowerCase() === String(x.answer).toLowerCase());
+    document.getElementById("send").onclick = go;
+    t.onkeydown = e => { if (e.key === "Enter") go(); };
+    t.focus();
+  }
+}
+
+function judge(ok) {
+  const x = list[idx];
+  if (ok) score++;
+  document.querySelectorAll("#in button, #in input").forEach(e => e.disabled = true);
+  const last = idx === list.length - 1;
+  document.getElementById("fb").innerHTML =
+    `<p class="${ok ? "ok" : "no"}">${ok ? "맞았어요!" : "틀렸어요."}</p><p>${esc(x.explain)}</p>
+     <button id="next">${last ? "결과 보기" : "다음 문제"}</button>`;
+  document.getElementById("next").onclick = () => { idx++; last ? showResult() : showQuestion(); };
+}
+
+function showResult() {
+  app.innerHTML = `<h2>점수: ${score} / ${list.length}</h2><button id="again">다시 풀기</button>`;
+  document.getElementById("again").onclick = showStart;
+}
+
+showStart();
+</script>
+</body>
+</html>
