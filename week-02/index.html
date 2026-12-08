@@ -81,6 +81,21 @@
 <script>
 // ▼ 문제 목록: 이 부분만 바꾸면 문제가 바뀌어요. (answer 는 보기 번호, 0 부터 시작)
 const QUESTIONS = [
+  { part: "쉬운 문제", q: "AI 에게 하는 부탁(질문·지시)을 무엇이라고 부를까?",
+    options: ["커밋", "프롬프트", "폴더", "브랜치"],
+    answer: 1, explain: "AI 에게 하는 부탁을 프롬프트라고 해요." },
+  { part: "쉬운 문제", q: "AI 에게 더 정확하게 부탁하려면?",
+    options: ["한 단어만 쓴다", "원하는 것을 구체적으로 적는다", "아무 말이나 길게 쓴다", "답을 읽지 않는다"],
+    answer: 1, explain: "무엇을, 어떻게 만들지 구체적으로 적을수록 AI 가 정확하게 답해요." },
+  { part: "쉬운 문제", q: "index.html 은 무엇을 만드는 파일일까?",
+    options: ["노래", "웹페이지", "사진 편집 앱", "엑셀 표"],
+    answer: 1, explain: ".html 파일은 웹브라우저에서 열리는 웹페이지예요." },
+  { part: "쉬운 문제", q: "AI 가 그럴듯하게 말해도 틀릴 수 있을 때, 우리가 할 일은?",
+    options: ["그대로 믿는다", "사실인지 확인한다", "화면을 끈다", "더 크게 읽는다"],
+    answer: 1, explain: "AI 는 틀릴 수 있어서 중요한 내용은 직접 확인해야 해요." },
+  { part: "쉬운 문제", q: "git commit 은 어떤 일을 할까?",
+    options: ["컴퓨터를 끈다", "작업 내용을 기록해 저장한다", "사진을 찍는다", "파일을 숨긴다"],
+    answer: 1, explain: "commit 은 지금까지 바꾼 내용을 기록으로 남겨요." },
   { part: "Part 1", q: "LLM 이 글을 만드는 방법에 가장 가까운 것은?",
     options: ["인터넷에서 같은 글을 찾아 복사", "다음에 올 말을 하나씩 맞혀 붙임", "사람이 몰래 대신 써 줌", "정해진 답 중 하나만 고름"],
     answer: 1, explain: "LLM 은 앞의 글을 보고 다음에 올 말을 하나씩 예측해서 이어 붙여요." },
@@ -100,7 +115,7 @@ const QUESTIONS = [
     options: ["Fable", "Opus", "Sonnet", "Haiku"],
     answer: 0, explain: "Fable 은 가장 깊게 생각하는 강한 모델이에요. (Sonnet·Haiku 는 더 빠르고 가벼워요.)" }
 ];
-const PART_INFO = { "Part 1": "LLM 기초", "Part 2": "Claude Code" };
+const PART_INFO = { "쉬운 문제": "워밍업", "Part 1": "LLM 기초", "Part 2": "Claude Code" };
 
 const $ = id => document.getElementById(id);
 const panel = $("panel");
@@ -165,7 +180,7 @@ function showQuestion() {
   const last = view === list.length - 1 || lives <= 0;
   panel.innerHTML = `<div class="qh"><span class="qb">Q${view + 1}</span><span class="qt">${esc(x.q)}</span></div>` +
     x.options.map((o, i) => `<button class="opt ${done ? (i === x.answer ? "ok" : i === a ? "no" : "dim") : ""}" data-i="${i}" ${done ? "disabled" : ""}><span class="num">${i + 1}</span>${esc(o)}</button>`).join("") +
-    `<div class="hint ${done ? (a === x.answer ? "good" : "bad") : ""}">${done ? (a === x.answer ? "✅ 정답! " : "❌ 오답. ") + esc(x.explain) : "보기를 누르면 맞았는지와 한 줄 해설이 나옵니다"}</div>
+    `<div class="hint ${done ? (a === x.answer ? "" : "bad") : ""}">${done ? (a === x.answer ? "✅ 정답! " : "❌ 오답. ") + esc(x.explain) : "보기를 누르면 맞았는지와 한 줄 해설이 나옵니다"}</div>
      <div class="nav"><button class="prev" ${view === 0 ? "disabled" : ""}>이전 문제</button>
      <button class="next" ${done && !lock ? "" : "disabled"}>${last ? "결과 보기" : "다음 문제"}</button></div>`;
   panel.querySelectorAll(".opt").forEach(b => b.onclick = () => choose(+b.dataset.i));
