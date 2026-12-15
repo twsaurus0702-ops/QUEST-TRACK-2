@@ -3,8 +3,11 @@
 단계 1: 투명한 창, 항상 위, 오른쪽 아래 구석, 드래그 이동, 우클릭 끝내기
 단계 2: 3D 느낌으로 숨 쉬듯 출렁이고 눈을 깜빡이는 말랑이
 단계 3: 타자 횟수 세기(어떤 키인지는 저장도 전송도 안 함) + 기뻐하는 동작
+단계 4: 5초 동안 안 치면 불꽃 말랑이로 변신해 불을 내뿜음, 치면 돌아옴
+단계 5: 오른쪽 위 오리지널 배지
 """
 import math
+import random
 import sys
 import time
 
@@ -18,6 +21,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 W, H = 400, 340
 CX = 250          # 몸 가운데 x (왼쪽에 불꽃 자리를 남겨 둠)
 GROUND = 312      # 바닥 y
+IDLE_SECONDS = 5.0  # 이만큼 안 치면 변신
 
 
 class KeyCounter:
@@ -59,6 +63,8 @@ class Pet(QWidget):
         self.t0 = clock()
         self.t = 0.0
         self.happy = 0.0
+        self.form = 0.0      # 0 = 말랑이, 1 = 불꽃 말랑이
+        self.flames = []     # [x, y, vx, vy, 나이, 수명]
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(16)
@@ -69,6 +75,24 @@ class Pet(QWidget):
         typing = self.clock() - self.counter.last < 0.7
         target = 1.0 if typing else 0.0
         self.happy += (target - self.happy) * 0.15
+
+        # 변신 진행도: 쉬면 0.8초에 걸쳐 변신, 치면 0.4초에 돌아옴
+        idle = self.clock() - self.counter.last >= IDLE_SECONDS
+        step = 1 / 50
+        self.form = min(1.0, self.form + step) if idle else max(0.0, self.form - step * 2)
+
+        # 불꽃 알갱이: 입에서 왼쪽 위로 뿜는다
+        if self.form > 0.95:
+            for _ in range(4):
+                self.flames.append([CX - 56, GROUND - 188,
+                                    random.uniform(-6.5, -3.0), random.uniform(-2.6, -0.2),
+                                    0, random.uniform(34, 52)])
+        for fl in self.flames:
+            fl[0] += fl[2]
+            fl[1] += fl[3]
+            fl[3] -= 0.05
+            fl[4] += 1
+        self.flames = [fl for fl in self.flames if fl[4] < fl[5]]
         self.update()
 
     # ---------- 마우스 ----------
@@ -94,7 +118,167 @@ class Pet(QWidget):
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        self.draw_slime(p)
+        f = self.form
+        p.save()
+        if f < 0.5:
+            self.pop(p, 1 - f * 0.6)
+            self.draw_slime(p)
+        else:
+            self.pop(p, 0.7 + (f - 0.5) * 0.6)
+            self.draw_dragon(p)
+        p.restore()
+        if f > 0.5:
+            for fl in self.flames:
+                self.draw_flame(p, fl)
+        if 0 < f < 1:  # 변신할 때 번쩍
+            a = int(200 * math.sin(math.pi * f))
+            g = QRadialGradient(CX, GROUND - 90, 140)
+            g.setColorAt(0, QColor(255, 255, 255, a))
+            g.setColorAt(1, QColor(255, 220, 160, 0))
+            p.setPen(Qt.NoPen)
+            p.setBrush(QBrush(g))
+            p.drawEllipse(QPointF(CX, GROUND - 90), 140, 140)
+        self.draw_badge(p)
+
+    def pop(self, p, scale):
+        """바닥 가운데를 기준으로 크기를 바꾼다(변신할 때 쏙 들어갔다 나옴)."""
+        p.translate(CX, GROUND)
+        p.scale(scale, scale)
+        p.translate(-CX, -GROUND)
+
+    # ---------- 불꽃 말랑이 ----------
+    def draw_flame(self, p, fl):
+        x, y, _, _, age, life = fl
+        k = age / life
+        r = 16 * (1 - k) + 4
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, int(230 - 170 * k), int(90 - 80 * k), int(230 * (1 - k))))
+        p.drawEllipse(QPointF(x, y), r, r)
+        p.setBrush(QColor(255, 250, 200, int(160 * (1 - k))))
+        p.drawEllipse(QPointF(x, y), r * 0.45, r * 0.45)
+
+    def flame_wing(self, p, side, t):
+        bx, by = CX + side * 40, GROUND - 150
+        for scale, c1, c2 in ((1.0, QColor(255, 90, 20, 225), QColor(255, 200, 60, 235)),
+                              (0.6, QColor(255, 170, 40, 235), QColor(255, 250, 190, 245))):
+            poly = QPolygonF()
+            poly.append(QPointF(bx, by))
+            for i in range(5):
+                a0 = math.radians(-100 + 18 * i) if side > 0 else math.radians(-80 - 18 * i)
+                a1 = a0 + (math.radians(9) if side > 0 else -math.radians(9))
+                L = (82 + 18 * math.sin(t * 9 + i * 1.7 + side)) * scale
+                poly.append(QPointF(bx + math.cos(a0) * L * 0.5, by + math.sin(a0) * L * 0.5))
+                poly.append(QPointF(bx + math.cos(a1) * L, by + math.sin(a1) * L))
+            poly.append(QPointF(bx + side * 8, by + 6))
+            g = QLinearGradient(bx, by, bx + side * 20, by - 90 * scale)
+            g.setColorAt(0, c2)
+            g.setColorAt(1, c1)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QBrush(g))
+            p.drawPolygon(poly)
+
+    def draw_dragon(self, p):
+        t = self.t
+        sway = math.sin(t * 3) * 3
+        cx, cy = CX, GROUND - 98
+
+        self.flame_wing(p, -1, t)   # 불꽃 날개(몸 뒤)
+        self.flame_wing(p, 1, t)
+
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(40, 10, 60, 80))
+        p.drawEllipse(QPointF(cx, GROUND + 2), 82, 11)
+
+        # 꼬리 + 꼬리 끝 불꽃
+        tail = QPainterPath()
+        tail.moveTo(cx + 50, GROUND - 30)
+        tail.cubicTo(cx + 105, GROUND - 20, cx + 120, GROUND - 70 + sway * 2, cx + 112, GROUND - 105)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(70, 44, 110), 20, Qt.SolidLine, Qt.RoundCap))
+        p.drawPath(tail)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 140, 30, 235))
+        p.drawPolygon(QPolygonF([QPointF(cx + 100, GROUND - 105),
+                                 QPointF(cx + 112, GROUND - 150 - 8 * math.sin(t * 10)),
+                                 QPointF(cx + 126, GROUND - 105)]))
+        p.setBrush(QColor(255, 235, 140, 240))
+        p.drawEllipse(QPointF(cx + 113, GROUND - 112), 6, 9)
+
+        # 몸통(어두운 보라 + 입체감) + 빛나는 배
+        g = QRadialGradient(cx - 30, cy - 50, 150)
+        g.setColorAt(0, QColor(120, 92, 170))
+        g.setColorAt(0.55, QColor(72, 48, 112))
+        g.setColorAt(1, QColor(34, 20, 64))
+        p.setBrush(QBrush(g))
+        p.drawEllipse(QPointF(cx, cy), 68, 86)
+        bg = QRadialGradient(cx, cy + 8, 52)
+        bg.setColorAt(0, QColor(255, 244, 200, 255))
+        bg.setColorAt(1, QColor(255, 170, 60, 200))
+        p.setBrush(QBrush(bg))
+        p.drawEllipse(QPointF(cx, cy + 12), 42, 58)
+
+        # 발과 팔
+        p.setBrush(QColor(52, 32, 88))
+        p.drawEllipse(QPointF(cx - 36, GROUND - 6), 24, 11)
+        p.drawEllipse(QPointF(cx + 36, GROUND - 6), 24, 11)
+        p.setBrush(QColor(60, 38, 100))
+        p.drawEllipse(QPointF(cx - 66, cy + 8), 14, 24)
+        p.drawEllipse(QPointF(cx + 66, cy + 8), 14, 24)
+
+        # 머리(왼쪽을 향함) + 뿔
+        hx, hy = cx - 8 + sway, cy - 98
+        p.setBrush(QColor(232, 214, 255))
+        p.drawPolygon(QPolygonF([QPointF(hx - 22, hy - 28), QPointF(hx - 34, hy - 62), QPointF(hx - 8, hy - 34)]))
+        p.drawPolygon(QPolygonF([QPointF(hx + 22, hy - 28), QPointF(hx + 34, hy - 62), QPointF(hx + 8, hy - 34)]))
+        hg = QRadialGradient(hx - 14, hy - 18, 64)
+        hg.setColorAt(0, QColor(130, 102, 182))
+        hg.setColorAt(1, QColor(48, 30, 84))
+        p.setBrush(QBrush(hg))
+        p.drawEllipse(QPointF(hx, hy), 40, 36)
+        p.drawEllipse(QPointF(hx - 34, hy + 10), 22, 16)  # 주둥이
+        p.setBrush(QColor(255, 214, 60))
+        p.drawEllipse(QPointF(hx - 18, hy - 6), 7, 6)
+        p.drawEllipse(QPointF(hx + 10, hy - 6), 7, 6)
+        p.setBrush(QColor(30, 10, 40))
+        p.drawEllipse(QPointF(hx - 20, hy - 6), 2.5, 5)
+        p.drawEllipse(QPointF(hx + 8, hy - 6), 2.5, 5)
+        p.setPen(QPen(QColor(25, 10, 40), 3, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(hx - 28, hy - 16), QPointF(hx - 8, hy - 10))
+        p.drawLine(QPointF(hx + 22, hy - 16), QPointF(hx + 2, hy - 10))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 120, 30))
+        p.drawEllipse(QPointF(hx - 48, hy + 12), 9, 7)  # 불이 나오는 입
+
+    # ---------- 배지 (오른쪽 맨 위, 오리지널) ----------
+    def draw_badge(self, p):
+        bx, by, r = W - 38, 38, 30
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(40, 20, 80, 60))
+        p.drawEllipse(QPointF(bx + 1, by + 3), r, r)
+        g = QRadialGradient(bx - 10, by - 12, r * 1.6)
+        g.setColorAt(0, QColor(236, 222, 255))
+        g.setColorAt(1, QColor(150, 118, 215))
+        p.setBrush(QBrush(g))
+        p.setPen(QPen(QColor(90, 62, 160), 3))
+        p.drawEllipse(QPointF(bx, by), r, r)
+        p.setPen(QColor(60, 36, 110))
+        font = p.font()
+        font.setFamily("Malgun Gothic")
+        font.setBold(True)
+        font.setPixelSize(22)
+        p.setFont(font)
+        p.drawText(int(bx - r), int(by - r + 6), int(2 * r), 30, Qt.AlignCenter, "30")
+        font.setPixelSize(10)
+        p.setFont(font)
+        p.drawText(int(bx - r), int(by + 6), int(2 * r), 16, Qt.AlignCenter, "말랑이")
+        # 타자 횟수(몇 번 눌렀는지만 보여 줌)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(60, 36, 110, 200))
+        p.drawRoundedRect(int(bx - 36), int(by + r + 6), 72, 18, 9, 9)
+        p.setPen(QColor(255, 255, 255))
+        font.setPixelSize(11)
+        p.setFont(font)
+        p.drawText(int(bx - 36), int(by + r + 6), 72, 18, Qt.AlignCenter, f"타자 {self.counter.count}")
 
     def draw_slime(self, p):
         t, hp = self.t, self.happy
