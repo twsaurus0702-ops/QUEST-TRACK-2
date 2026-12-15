@@ -17,6 +17,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 import cat
+import sound
 
 W, H = 400, 340
 CX = 234            # 몸 가운데 x (왼쪽에 불꽃 자리를 남겨 둠)
@@ -95,6 +96,12 @@ class Pet(QWidget):
         self.sq = 0.0        # 눌림(+) / 늘어남(-)
         self.sqv = 0.0
         self.seen = self.counter.count
+        self.squeak = 0.0    # 닭을 눌렀을 때 찍! 하는 정도
+        self.sfx_path = None
+        try:  # 소리를 못 내는 컴퓨터여도 펫은 뜬다 (윈도 기본 winsound 사용)
+            self.sfx_path = sound.sound_path()
+        except Exception as err:
+            print("소리를 준비하지 못했어요:", err)
         self.paw = [0.0, 0.0]   # 왼발, 오른발이 내려친 정도 (1 = 쿵)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -124,6 +131,7 @@ class Pet(QWidget):
                 self.jy = 0.0
                 self.jv = 0.0
         self.paw = [v * 0.84 for v in self.paw]
+        self.squeak *= 0.90
         self.sqv += -0.22 * self.sq - 0.07 * self.sqv   # 젤리 스프링(더 오래 출렁)
         self.sq += self.sqv
         self.sq = max(-0.14, min(0.14, self.sq))
@@ -157,6 +165,10 @@ class Pet(QWidget):
     # ---------- 마우스 ----------
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
+            if self.form < 0.5 and cat.chicken_rect(CX, GROUND).contains(e.position()):
+                self.squeak = 1.0
+                sound.play(self.sfx_path)
+                return
             self._drag = e.globalPosition().toPoint() - self.pos()
 
     def mouseMoveEvent(self, e):
@@ -181,7 +193,7 @@ class Pet(QWidget):
         p.save()
         if f < 0.5:
             self.pop(p, 1 - f * 0.6)  # 고양이가 쏙 작아짐
-            cat.draw_cat(p, CX, GROUND, self.t, self.paw, self.happy)
+            cat.draw_cat(p, CX, GROUND, self.t, self.paw, self.happy, self.squeak)
         else:
             self.pop(p, 0.7 + (f - 0.5) * 0.6)
             self.draw_dragon(p)
