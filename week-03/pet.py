@@ -1,27 +1,49 @@
 """말랑이 데스크톱 펫 (오리지널 캐릭터).
 
-단계 1: 투명한 창, 항상 위, 오른쪽 아래 구석, 드래그 이동, 우클릭 끝내기
-단계 2: 3D 느낌으로 숨 쉬듯 출렁이고 눈을 깜빡이는 말랑이
-단계 3: 타자 횟수 세기(어떤 키인지는 저장도 전송도 안 함) + 기뻐하는 동작
-단계 4: 5초 동안 안 치면 불꽃 말랑이로 변신해 불을 내뿜음, 치면 돌아옴
-단계 5: 오른쪽 위 오리지널 배지
+- 말랑이: 젤리처럼 눌리고 늘어나는 보라색 슬라임. 키를 누를 때마다 통통 튄다.
+- 불꽃 말랑이: 5초 동안 타자를 안 치면 변하는 날씬한 불꽃 용. 불을 내뿜는다.
+- 키는 몇 번 눌렀는지만 센다. 어떤 키인지는 받지도, 저장도, 전송도 하지 않는다.
 """
 import math
 import random
 import sys
 import time
 
-from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
-    QAction, QBrush, QColor, QLinearGradient, QPainter, QPainterPath, QPen,
-    QPolygonF, QRadialGradient,
+    QAction, QBrush, QColor, QLinearGradient, QPainter, QPainterPath,
+    QPainterPathStroker, QPen, QPolygonF, QRadialGradient,
 )
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 W, H = 400, 340
-CX = 250          # 몸 가운데 x (왼쪽에 불꽃 자리를 남겨 둠)
-GROUND = 312      # 바닥 y
+CX = 250            # 몸 가운데 x (왼쪽에 불꽃 자리를 남겨 둠)
+GROUND = 312        # 바닥 y
 IDLE_SECONDS = 5.0  # 이만큼 안 치면 변신
+MOUTH = (CX - 86, GROUND - 202)  # 불꽃 말랑이의 입 (불이 나오는 곳)
+
+
+def stroke_shape(path, width):
+    """선을 둥근 끝의 굵은 모양(도형)으로 바꾼다."""
+    s = QPainterPathStroker()
+    s.setWidth(width)
+    s.setCapStyle(Qt.RoundCap)
+    s.setJoinStyle(Qt.RoundJoin)
+    return s.createStroke(path)
+
+
+def line_path(*pts):
+    path = QPainterPath(QPointF(*pts[0]))
+    for pt in pts[1:]:
+        path.lineTo(QPointF(*pt))
+    return path
+
+
+def ellipse_path(x, y, rx, ry, angle=0.0):
+    path = QPainterPath()
+    path.addEllipse(QPointF(0, 0), rx, ry)
+    from PySide6.QtGui import QTransform
+    return QTransform().translate(x, y).rotate(angle).map(path)
 
 
 class KeyCounter:
@@ -64,7 +86,13 @@ class Pet(QWidget):
         self.t = 0.0
         self.happy = 0.0
         self.form = 0.0      # 0 = 말랑이, 1 = 불꽃 말랑이
-        self.flames = []     # [x, y, vx, vy, 나이, 수명]
+        self.flames = []     # [x, y, vx, vy, 나이, 수명, 종류]
+        # 젤리 물리
+        self.jy = 0.0        # 바닥에서 뜬 높이
+        self.jv = 0.0        # 위로 가는 속도
+        self.sq = 0.0        # 눌림(+) / 늘어남(-)
+        self.sqv = 0.0
+        self.seen = self.counter.count
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(16)
@@ -73,24 +101,46 @@ class Pet(QWidget):
     def tick(self):
         self.t = self.clock() - self.t0
         typing = self.clock() - self.counter.last < 0.7
-        target = 1.0 if typing else 0.0
-        self.happy += (target - self.happy) * 0.15
+        self.happy += ((1.0 if typing else 0.0) - self.happy) * 0.15
+
+        # 키를 누를 때마다 통통
+        n = self.counter.count
+        if n != self.seen:
+            self.seen = n
+            if self.jy <= 0.5:
+                self.sqv += 0.012             # 웅크렸다가
+                self.jv = 9.5                 # 점프
+            else:
+                self.jv = min(11.5, self.jv + 2.5)
+        if self.jy > 0 or self.jv > 0:
+            self.jv -= 0.75
+            self.jy += self.jv
+            if self.jy <= 0:
+                self.sqv += min(0.05, -self.jv * 0.005)  # 착지: 납작
+                self.jy = 0.0
+                self.jv = 0.0
+        self.sqv += -0.22 * self.sq - 0.10 * self.sqv   # 젤리 스프링
+        self.sq += self.sqv
+        self.sq = max(-0.14, min(0.14, self.sq))
 
         # 변신 진행도: 쉬면 0.8초에 걸쳐 변신, 치면 0.4초에 돌아옴
         idle = self.clock() - self.counter.last >= IDLE_SECONDS
         step = 1 / 50
         self.form = min(1.0, self.form + step) if idle else max(0.0, self.form - step * 2)
 
-        # 불꽃 알갱이: 입에서 왼쪽 위로 뿜는다
+        # 불: 입에서 왼쪽으로 뿜는다
         if self.form > 0.95:
-            for _ in range(4):
-                self.flames.append([CX - 56, GROUND - 188,
-                                    random.uniform(-6.5, -3.0), random.uniform(-2.6, -0.2),
-                                    0, random.uniform(34, 52)])
+            for _ in range(3):
+                self.flames.append([MOUTH[0], MOUTH[1] + random.uniform(-3, 3),
+                                    random.uniform(-4.4, -2.4), random.uniform(-0.9, 0.5),
+                                    0, random.uniform(30, 44), 0])
+            if random.random() < 0.6:
+                self.flames.append([MOUTH[0], MOUTH[1], random.uniform(-3.5, -1.2),
+                                    random.uniform(-3.2, -1.0), 0, random.uniform(28, 50), 1])
         for fl in self.flames:
             fl[0] += fl[2]
             fl[1] += fl[3]
-            fl[3] -= 0.05
+            fl[3] -= 0.045 if fl[6] == 0 else 0.0
             fl[4] += 1
         self.flames = [fl for fl in self.flames if fl[4] < fl[5]]
         self.update()
@@ -128,16 +178,16 @@ class Pet(QWidget):
             self.draw_dragon(p)
         p.restore()
         if f > 0.5:
-            for fl in self.flames:
-                self.draw_flame(p, fl)
+            self.draw_fire(p)
         if 0 < f < 1:  # 변신할 때 번쩍
-            a = int(200 * math.sin(math.pi * f))
-            g = QRadialGradient(CX, GROUND - 90, 140)
+            a = int(230 * math.sin(math.pi * f))
+            g = QRadialGradient(CX, GROUND - 90, 150)
             g.setColorAt(0, QColor(255, 255, 255, a))
+            g.setColorAt(0.5, QColor(255, 210, 255, a // 2))
             g.setColorAt(1, QColor(255, 220, 160, 0))
             p.setPen(Qt.NoPen)
             p.setBrush(QBrush(g))
-            p.drawEllipse(QPointF(CX, GROUND - 90), 140, 140)
+            p.drawEllipse(QPointF(CX, GROUND - 90), 150, 150)
         self.draw_badge(p)
 
     def pop(self, p, scale):
@@ -146,108 +196,414 @@ class Pet(QWidget):
         p.scale(scale, scale)
         p.translate(-CX, -GROUND)
 
-    # ---------- 불꽃 말랑이 ----------
-    def draw_flame(self, p, fl):
-        x, y, _, _, age, life = fl
-        k = age / life
-        r = 16 * (1 - k) + 4
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, int(230 - 170 * k), int(90 - 80 * k), int(230 * (1 - k))))
-        p.drawEllipse(QPointF(x, y), r, r)
-        p.setBrush(QColor(255, 250, 200, int(160 * (1 - k))))
-        p.drawEllipse(QPointF(x, y), r * 0.45, r * 0.45)
+    # ================= 말랑이 =================
+    def draw_slime(self, p):
+        t, hp = self.t, self.happy
+        s = self.sq - (self.jv * 0.012 if self.jy > 0 else 0)  # 오를 땐 길쭉
+        breath = math.sin(t * 2.2) * 0.03
+        rx = 84 * (1 + s * 0.9 - breath * 0.6)
+        ry = 76 * (1 - s + breath)
+        cx = CX
+        base = GROUND - self.jy
+        cy = base - ry * 0.62
 
-    def flame_wing(self, p, side, t):
-        bx, by = CX + side * 40, GROUND - 150
-        for scale, c1, c2 in ((1.0, QColor(255, 90, 20, 225), QColor(255, 200, 60, 235)),
-                              (0.6, QColor(255, 170, 40, 235), QColor(255, 250, 190, 245))):
-            poly = QPolygonF()
-            poly.append(QPointF(bx, by))
-            for i in range(5):
-                a0 = math.radians(-100 + 18 * i) if side > 0 else math.radians(-80 - 18 * i)
-                a1 = a0 + (math.radians(9) if side > 0 else -math.radians(9))
-                L = (82 + 18 * math.sin(t * 9 + i * 1.7 + side)) * scale
-                poly.append(QPointF(bx + math.cos(a0) * L * 0.5, by + math.sin(a0) * L * 0.5))
-                poly.append(QPointF(bx + math.cos(a1) * L, by + math.sin(a1) * L))
-            poly.append(QPointF(bx + side * 8, by + 6))
-            g = QLinearGradient(bx, by, bx + side * 20, by - 90 * scale)
-            g.setColorAt(0, c2)
-            g.setColorAt(1, c1)
+        # 바닥 그림자 + 바닥에 번지는 보랏빛
+        fade = max(0.35, 1 - self.jy / 130)
+        p.setPen(Qt.NoPen)
+        sg = QRadialGradient(cx, GROUND + 3, rx)
+        sg.setColorAt(0, QColor(40, 20, 90, int(110 * fade)))
+        sg.setColorAt(1, QColor(40, 20, 90, 0))
+        p.setBrush(QBrush(sg))
+        p.drawEllipse(QPointF(cx, GROUND + 3), rx * 1.05 * fade, 13 * fade)
+
+        # 옆으로 튀어나온 작은 팔(몸 뒤에서 나옴)
+        wave = math.sin(t * 14) * 22 * hp
+        for side in (-1, 1):
+            p.save()
+            p.translate(cx + side * rx * 0.90, cy + ry * 0.12)
+            p.rotate(side * (48 + 42 * hp) + (wave if side == 1 else -wave * 0.6))
+            ag = QLinearGradient(0, 0, 0, -40)
+            ag.setColorAt(0, QColor(140, 108, 214))
+            ag.setColorAt(1, QColor(196, 170, 250))
+            p.setBrush(QBrush(ag))
+            p.setPen(QPen(QColor(110, 80, 190, 140), 1.5))
+            p.drawEllipse(QPointF(0, -17), 12, 22)
+            p.restore()
+
+        # 머리 위 잎사귀 한 가닥(까딱까딱)
+        p.save()
+        p.translate(cx + rx * 0.06, cy - ry + 6)
+        p.rotate(math.sin(t * 2.6) * 7 + s * -60)
+        leaf = QPainterPath(QPointF(0, 0))
+        leaf.quadTo(QPointF(-17, -20), QPointF(3, -46))
+        leaf.quadTo(QPointF(19, -22), QPointF(0, 0))
+        lg = QLinearGradient(0, 0, 0, -46)
+        lg.setColorAt(0, QColor(150, 118, 224))
+        lg.setColorAt(1, QColor(214, 196, 255))
+        p.setBrush(QBrush(lg))
+        p.setPen(QPen(QColor(110, 80, 190, 150), 1.5))
+        p.drawPath(leaf)
+        p.restore()
+
+        # 몸: 출렁이는 덩어리(밑이 넓고 바닥에 닿음)
+        amp = 0.018 + min(0.07, abs(self.sqv) * 0.6) + hp * 0.01
+        pts = QPolygonF()
+        n = 96
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            sa = math.sin(a)
+            wob = 1 + amp * math.sin(3 * a + t * 5) + amp * 0.7 * math.sin(5 * a - t * 6.3)
+            x = cx + rx * math.cos(a) * (1 + 0.10 * max(0, sa)) * wob
+            y = cy + (ry * sa if sa < 0 else ry * 0.62 * sa) * wob
+            pts.append(QPointF(x, y))
+        body = QPainterPath()
+        body.addPolygon(pts)
+        body.closeSubpath()
+
+        g = QRadialGradient(cx - rx * 0.25, cy - ry * 0.35, rx * 1.6)
+        g.setColorAt(0.0, QColor(240, 226, 255))
+        g.setColorAt(0.35, QColor(190, 160, 246))
+        g.setColorAt(0.75, QColor(140, 106, 224))
+        g.setColorAt(1.0, QColor(100, 70, 188))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QBrush(g))
+        p.drawPath(body)
+
+        p.save()
+        p.setClipPath(body)
+        # 안쪽 가장자리를 진하게(투명한 젤리 느낌)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(84, 52, 170, 110), 14))
+        p.drawPath(body)
+        # 바닥에서 비쳐 들어오는 빛
+        lg2 = QRadialGradient(cx, cy + ry * 0.55, rx * 0.95)
+        lg2.setColorAt(0, QColor(255, 236, 255, 130))
+        lg2.setColorAt(1, QColor(255, 236, 255, 0))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QBrush(lg2))
+        p.drawEllipse(QPointF(cx, cy + ry * 0.55), rx, ry * 0.6)
+        p.restore()
+
+        # 빛 반사: 왼쪽 위 곡선 + 점, 오른쪽 아래 은은한 반사
+        hl = QPainterPath()
+        rect = QRectF(cx - rx * 0.80, cy - ry * 0.88, rx * 1.2, ry * 1.2)
+        hl.arcMoveTo(rect, 112)
+        hl.arcTo(rect, 112, 52)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 205), 9, Qt.SolidLine, Qt.RoundCap))
+        p.drawPath(hl)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 220))
+        p.drawEllipse(QPointF(cx - rx * 0.52, cy - ry * 0.40), 4.5, 4.5)
+        rl = QPainterPath()
+        rect2 = QRectF(cx - rx * 0.78, cy - ry * 0.55, rx * 1.56, ry * 1.25)
+        rl.arcMoveTo(rect2, -62)
+        rl.arcTo(rect2, -62, 38)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(255, 235, 255, 90), 5, Qt.SolidLine, Qt.RoundCap))
+        p.drawPath(rl)
+
+        self.draw_face(p, cx, cy + ry * 0.10, rx, hp)
+
+        if hp > 0.3:  # 기쁠 때 반짝이
+            for k in range(5):
+                ang = t * 3 + k * 1.26
+                sx = cx + math.cos(ang) * (rx + 30)
+                sy = cy - ry * 0.4 + math.sin(ang * 1.3) * (ry * 0.9)
+                self.sparkle(p, sx, sy, 6 + 3 * math.sin(t * 10 + k), hp)
+
+    def draw_face(self, p, cx, cy, rx, hp):
+        t = self.t
+        ex = rx * 0.32
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 130, 190, 100 + int(70 * hp)))
+        p.drawEllipse(QPointF(cx - ex * 1.55, cy + 18), 12, 7.5)
+        p.drawEllipse(QPointF(cx + ex * 1.55, cy + 18), 12, 7.5)
+
+        if hp > 0.5:  # 기쁜 눈 ^ ^ + 활짝 웃는 입
+            p.setPen(QPen(QColor(40, 22, 70), 5, Qt.SolidLine, Qt.RoundCap))
+            p.setBrush(Qt.NoBrush)
+            for sx in (-1, 1):
+                path = QPainterPath()
+                x = cx + sx * ex
+                path.moveTo(x - 10, cy + 6)
+                path.quadTo(x, cy - 12, x + 10, cy + 6)
+                p.drawPath(path)
             p.setPen(Qt.NoPen)
-            p.setBrush(QBrush(g))
-            p.drawPolygon(poly)
+            p.setBrush(QColor(110, 30, 70))
+            mouth = QPainterPath()
+            mouth.moveTo(cx - 19, cy + 17)
+            mouth.quadTo(cx, cy + 54, cx + 19, cy + 17)
+            mouth.closeSubpath()
+            p.drawPath(mouth)
+            p.setBrush(QColor(255, 130, 150))
+            p.drawEllipse(QPointF(cx, cy + 33), 9, 6)
+        else:
+            blink = 0.1 if (t % 4.0) < 0.15 else 1.0
+            for sx in (-1, 1):
+                x = cx + sx * ex
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(40, 22, 70))
+                p.drawEllipse(QPointF(x, cy), 9, 11.5 * blink)
+                if blink > 0.5:
+                    p.setBrush(QColor(255, 255, 255, 245))
+                    p.drawEllipse(QPointF(x - 3, cy - 4), 3.6, 4.2)
+                    p.drawEllipse(QPointF(x + 3, cy + 4), 1.8, 1.8)
+            p.setPen(QPen(QColor(40, 22, 70), 3.2, Qt.SolidLine, Qt.RoundCap))
+            p.setBrush(Qt.NoBrush)
+            m = QPainterPath()
+            m.moveTo(cx - 10, cy + 20)
+            m.quadTo(cx - 5, cy + 28, cx, cy + 21)
+            m.quadTo(cx + 5, cy + 28, cx + 10, cy + 20)
+            p.drawPath(m)
+
+    def sparkle(self, p, x, y, r, alpha):
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 236, 130, int(235 * min(1, alpha))))
+        star = QPolygonF()
+        for i in range(8):
+            a = math.pi * i / 4
+            rr = r if i % 2 == 0 else r * 0.28
+            star.append(QPointF(x + rr * math.sin(a), y - rr * math.cos(a)))
+        p.drawPolygon(star)
+
+    # ================= 불꽃 말랑이 (날씬한 불꽃 용) =================
+    def wing(self, p, t):
+        flap = math.sin(t * 2.6) * 9
+        S = QPointF(CX + 14, GROUND - 146)               # 어깨
+        Wr = QPointF(CX + 66, GROUND - 222 + flap * 0.5)  # 손목
+        tips = [QPointF(CX + 112, GROUND - 252 + flap * 1.2),
+                QPointF(CX + 138, GROUND - 204 + flap),
+                QPointF(CX + 126, GROUND - 150 + flap * 0.7),
+                QPointF(CX + 84, GROUND - 122 + flap * 0.3)]
+        mem = QPainterPath(S)
+        mem.lineTo(Wr)
+        prev = Wr
+        for tip in tips:
+            mid = QPointF((prev.x() + tip.x()) / 2, (prev.y() + tip.y()) / 2)
+            mem.quadTo(QPointF(mid.x() - 8, mid.y() + 10), tip)
+            prev = tip
+        mem.quadTo(QPointF(CX + 50, GROUND - 130), S)
+        mg = QLinearGradient(S, QPointF(CX + 138, GROUND - 200))
+        mg.setColorAt(0.0, QColor(70, 34, 112, 245))
+        mg.setColorAt(0.55, QColor(150, 56, 100, 240))
+        mg.setColorAt(1.0, QColor(255, 130, 40, 245))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QBrush(mg))
+        p.drawPath(mem)
+        # 가장자리가 불타는 느낌
+        glow = 0.6 + 0.4 * math.sin(t * 9)
+        p.setBrush(Qt.NoBrush)
+        edge = QPainterPath(Wr)
+        prev = Wr
+        for tip in tips:
+            mid = QPointF((prev.x() + tip.x()) / 2, (prev.y() + tip.y()) / 2)
+            edge.quadTo(QPointF(mid.x() - 8, mid.y() + 10), tip)
+            prev = tip
+        p.setPen(QPen(QColor(255, 150, 50, int(90 * glow)), 9, Qt.SolidLine, Qt.RoundCap))
+        p.drawPath(edge)
+        p.setPen(QPen(QColor(255, 226, 130, int(230 * glow)), 3, Qt.SolidLine, Qt.RoundCap))
+        p.drawPath(edge)
+        # 날개 뼈
+        p.setPen(QPen(QColor(38, 18, 66), 4.5, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(S, Wr)
+        for tip in tips:
+            p.drawLine(Wr, tip)
 
     def draw_dragon(self, p):
         t = self.t
-        sway = math.sin(t * 3) * 3
-        cx, cy = CX, GROUND - 98
+        sway = math.sin(t * 2.4) * 2.5
+        breathe = math.sin(t * 3.0) * 1.5
+        cx = CX
 
-        self.flame_wing(p, -1, t)   # 불꽃 날개(몸 뒤)
-        self.flame_wing(p, 1, t)
-
+        # 입에서 나오는 열기(몸 뒤에 번지는 주황빛)
+        hg = QRadialGradient(MOUTH[0] + 20, MOUTH[1], 110)
+        hg.setColorAt(0, QColor(255, 150, 50, 120))
+        hg.setColorAt(1, QColor(255, 120, 30, 0))
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(40, 10, 60, 80))
-        p.drawEllipse(QPointF(cx, GROUND + 2), 82, 11)
-
-        # 꼬리 + 꼬리 끝 불꽃
-        tail = QPainterPath()
-        tail.moveTo(cx + 50, GROUND - 30)
-        tail.cubicTo(cx + 105, GROUND - 20, cx + 120, GROUND - 70 + sway * 2, cx + 112, GROUND - 105)
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(70, 44, 110), 20, Qt.SolidLine, Qt.RoundCap))
-        p.drawPath(tail)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 140, 30, 235))
-        p.drawPolygon(QPolygonF([QPointF(cx + 100, GROUND - 105),
-                                 QPointF(cx + 112, GROUND - 150 - 8 * math.sin(t * 10)),
-                                 QPointF(cx + 126, GROUND - 105)]))
-        p.setBrush(QColor(255, 235, 140, 240))
-        p.drawEllipse(QPointF(cx + 113, GROUND - 112), 6, 9)
-
-        # 몸통(어두운 보라 + 입체감) + 빛나는 배
-        g = QRadialGradient(cx - 30, cy - 50, 150)
-        g.setColorAt(0, QColor(120, 92, 170))
-        g.setColorAt(0.55, QColor(72, 48, 112))
-        g.setColorAt(1, QColor(34, 20, 64))
-        p.setBrush(QBrush(g))
-        p.drawEllipse(QPointF(cx, cy), 68, 86)
-        bg = QRadialGradient(cx, cy + 8, 52)
-        bg.setColorAt(0, QColor(255, 244, 200, 255))
-        bg.setColorAt(1, QColor(255, 170, 60, 200))
-        p.setBrush(QBrush(bg))
-        p.drawEllipse(QPointF(cx, cy + 12), 42, 58)
-
-        # 발과 팔
-        p.setBrush(QColor(52, 32, 88))
-        p.drawEllipse(QPointF(cx - 36, GROUND - 6), 24, 11)
-        p.drawEllipse(QPointF(cx + 36, GROUND - 6), 24, 11)
-        p.setBrush(QColor(60, 38, 100))
-        p.drawEllipse(QPointF(cx - 66, cy + 8), 14, 24)
-        p.drawEllipse(QPointF(cx + 66, cy + 8), 14, 24)
-
-        # 머리(왼쪽을 향함) + 뿔
-        hx, hy = cx - 8 + sway, cy - 98
-        p.setBrush(QColor(232, 214, 255))
-        p.drawPolygon(QPolygonF([QPointF(hx - 22, hy - 28), QPointF(hx - 34, hy - 62), QPointF(hx - 8, hy - 34)]))
-        p.drawPolygon(QPolygonF([QPointF(hx + 22, hy - 28), QPointF(hx + 34, hy - 62), QPointF(hx + 8, hy - 34)]))
-        hg = QRadialGradient(hx - 14, hy - 18, 64)
-        hg.setColorAt(0, QColor(130, 102, 182))
-        hg.setColorAt(1, QColor(48, 30, 84))
         p.setBrush(QBrush(hg))
-        p.drawEllipse(QPointF(hx, hy), 40, 36)
-        p.drawEllipse(QPointF(hx - 34, hy + 10), 22, 16)  # 주둥이
-        p.setBrush(QColor(255, 214, 60))
-        p.drawEllipse(QPointF(hx - 18, hy - 6), 7, 6)
-        p.drawEllipse(QPointF(hx + 10, hy - 6), 7, 6)
-        p.setBrush(QColor(30, 10, 40))
-        p.drawEllipse(QPointF(hx - 20, hy - 6), 2.5, 5)
-        p.drawEllipse(QPointF(hx + 8, hy - 6), 2.5, 5)
-        p.setPen(QPen(QColor(25, 10, 40), 3, Qt.SolidLine, Qt.RoundCap))
-        p.drawLine(QPointF(hx - 28, hy - 16), QPointF(hx - 8, hy - 10))
-        p.drawLine(QPointF(hx + 22, hy - 16), QPointF(hx + 2, hy - 10))
+        p.drawEllipse(QPointF(MOUTH[0] + 20, MOUTH[1]), 110, 110)
+
+        self.wing(p, t)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 120, 30))
-        p.drawEllipse(QPointF(hx - 48, hy + 12), 9, 7)  # 불이 나오는 입
+
+        # 바닥 그림자
+        sg = QRadialGradient(cx + 10, GROUND + 3, 90)
+        sg.setColorAt(0, QColor(30, 10, 50, 120))
+        sg.setColorAt(1, QColor(30, 10, 50, 0))
+        p.setBrush(QBrush(sg))
+        p.drawEllipse(QPointF(cx + 10, GROUND + 3), 95, 13)
+
+        # ----- 몸의 모양(여러 도형을 합쳐 하나의 실루엣으로) -----
+        tail = QPainterPath(QPointF(cx + 24, GROUND - 56))
+        tail.cubicTo(QPointF(cx + 80, GROUND - 30), QPointF(cx + 118, GROUND - 56),
+                     QPointF(cx + 142, GROUND - 100 + sway * 2))
+        tail_shape = QPainterPath()
+        tail_shape.setFillRule(Qt.WindingFill)
+        for i in range(14):
+            u = i / 13
+            pt = tail.pointAtPercent(u)
+            tail_shape.addPath(ellipse_path(pt.x(), pt.y(), 15 - 11 * u, 15 - 11 * u))
+        tip = tail.pointAtPercent(1.0)
+
+        neck = QPainterPath(QPointF(cx - 6, GROUND - 124))
+        neck.cubicTo(QPointF(cx - 34, GROUND - 140), QPointF(cx - 44, GROUND - 160 + sway),
+                     QPointF(cx - 40 + sway, GROUND - 192))
+
+        parts = [
+            stroke_shape(line_path((cx + 16, GROUND - 62), (cx - 4, GROUND - 124 + breathe)), 70),  # 몸통
+            stroke_shape(neck, 30),                                                               # 목
+            ellipse_path(cx - 44 + sway, GROUND - 204, 31, 22, -14),                              # 머리
+            stroke_shape(line_path((cx - 56 + sway, GROUND - 202), (cx - 80 + sway, GROUND - 197)), 22),  # 주둥이
+            tail_shape,
+            ellipse_path(cx + 22, GROUND - 52, 30, 36),                                           # 넓적다리
+            stroke_shape(line_path((cx + 22, GROUND - 40), (cx + 16, GROUND - 14)), 17),           # 정강이
+            ellipse_path(cx + 2, GROUND - 6, 25, 8),                                               # 발
+            stroke_shape(line_path((cx - 14, GROUND - 130), (cx - 40, GROUND - 106)), 11),         # 팔
+        ]
+        # 뒷다리(반대쪽, 살짝 뒤)
+        back_leg = QPainterPath()
+        back_leg.setFillRule(Qt.WindingFill)
+        for pth in (ellipse_path(cx - 4, GROUND - 50, 24, 30),
+                    stroke_shape(line_path((cx - 6, GROUND - 40), (cx - 16, GROUND - 14)), 15),
+                    ellipse_path(cx - 28, GROUND - 6, 23, 7.5)):
+            back_leg.addPath(pth)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(40, 24, 74))
+        p.drawPath(back_leg.simplified())
+
+        sil = QPainterPath()
+        sil.setFillRule(Qt.WindingFill)
+        for pth in parts:
+            sil.addPath(pth)
+        sil = sil.simplified()
+        bg = QLinearGradient(cx - 70, 0, cx + 90, 0)
+        bg.setColorAt(0.0, QColor(150, 96, 170))   # 불빛을 받는 왼쪽
+        bg.setColorAt(0.30, QColor(86, 54, 138))
+        bg.setColorAt(1.0, QColor(36, 20, 70))
+        p.setBrush(QBrush(bg))
+        p.drawPath(sil)
+
+        p.save()
+        p.setClipPath(sil)
+        # 위쪽에서 떨어지는 어두운 음영 + 가장자리 진하게
+        vg = QLinearGradient(0, GROUND - 230, 0, GROUND)
+        vg.setColorAt(0, QColor(255, 190, 120, 40))
+        vg.setColorAt(1, QColor(10, 0, 30, 90))
+        p.setBrush(QBrush(vg))
+        p.drawPath(sil)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(20, 6, 44, 150), 10))
+        p.drawPath(sil)
+        # 배판(따뜻하게 빛나는 줄무늬)
+        belly = QPainterPath(QPointF(cx - 34, GROUND - 150))
+        belly.cubicTo(QPointF(cx - 46, GROUND - 120), QPointF(cx - 36, GROUND - 84),
+                      QPointF(cx - 14, GROUND - 52))
+        p.setPen(QPen(QColor(255, 198, 110), 16, Qt.SolidLine, Qt.RoundCap))
+        p.drawPath(belly)
+        p.setPen(QPen(QColor(200, 100, 50, 190), 2))
+        for k in range(7):
+            q = belly.pointAtPercent(0.08 + k * 0.13)
+            p.drawLine(QPointF(q.x() - 9, q.y()), QPointF(q.x() + 9, q.y() + 1))
+        # 꼬리 아랫면 빛
+        p.setPen(QPen(QColor(255, 170, 90, 90), 4))
+        p.drawPath(tail)
+        p.restore()
+
+        # 등 가시
+        spine = QPainterPath(QPointF(cx + 40, GROUND - 78))
+        spine.cubicTo(QPointF(cx + 38, GROUND - 120), QPointF(cx + 30, GROUND - 144),
+                      QPointF(cx - 8, GROUND - 178))
+        for k in range(7):
+            u = 0.05 + k * 0.15
+            q = spine.pointAtPercent(u)
+            sz = 14 - k * 1.2
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 170, 70) if k % 2 else QColor(255, 210, 120))
+            p.drawPolygon(QPolygonF([QPointF(q.x() - 5, q.y() + 2),
+                                     QPointF(q.x() + sz * 0.9, q.y() - sz * 0.8),
+                                     QPointF(q.x() + 5, q.y() - 3)]))
+
+        # 꼬리 끝에서 타오르는 불
+        for r_, col in ((24, QColor(255, 110, 30, 90)), (15, QColor(255, 170, 50, 200)),
+                        (8, QColor(255, 244, 190, 255))):
+            fl = 1 + 0.15 * math.sin(t * 11 + r_)
+            ft = QPainterPath(QPointF(tip.x() - r_ * 0.5, tip.y()))
+            ft.quadTo(QPointF(tip.x() - r_ * 0.7, tip.y() - r_), QPointF(tip.x() + sway, tip.y() - r_ * 2.3 * fl))
+            ft.quadTo(QPointF(tip.x() + r_ * 0.7, tip.y() - r_), QPointF(tip.x() + r_ * 0.5, tip.y()))
+            ft.closeSubpath()
+            p.setBrush(col)
+            p.drawPath(ft)
+
+        # 뿔(뒤로 휘어짐)
+        hx, hy = cx - 44 + sway, GROUND - 204
+        horn_col = QColor(244, 230, 255)
+        for off in (0, 14):
+            h = QPainterPath(QPointF(hx + 2 + off, hy - 16))
+            h.cubicTo(QPointF(hx + 16 + off, hy - 38), QPointF(hx + 36 + off, hy - 44),
+                      QPointF(hx + 52 + off, hy - 34))
+            h.cubicTo(QPointF(hx + 36 + off, hy - 34), QPointF(hx + 24 + off, hy - 28),
+                      QPointF(hx + 14 + off, hy - 14))
+            p.setBrush(horn_col if off == 0 else QColor(200, 184, 224))
+            p.drawPath(h)
+
+        # 손톱, 발톱
+        p.setBrush(QColor(255, 240, 220))
+        for dx in (-26, -20, -14):
+            p.drawEllipse(QPointF(cx + dx - 18, GROUND - 3), 2.6, 3.4)
+        for dx in (-22, -16, -10):
+            p.drawEllipse(QPointF(cx + dx - 6, GROUND - 2), 2.8, 3.6)
+
+        # 얼굴: 빛나는 눈, 이글거리는 입
+        eye = QPointF(hx - 10, hy - 6)
+        eg = QRadialGradient(eye, 18)
+        eg.setColorAt(0, QColor(255, 230, 120, 190))
+        eg.setColorAt(1, QColor(255, 200, 60, 0))
+        p.setBrush(QBrush(eg))
+        p.drawEllipse(eye, 18, 18)
+        p.setBrush(QColor(255, 236, 130))
+        eyepath = QPainterPath(QPointF(eye.x() - 10, eye.y() + 1))
+        eyepath.quadTo(QPointF(eye.x() + 1, eye.y() - 9), QPointF(eye.x() + 10, eye.y() - 1))
+        eyepath.quadTo(QPointF(eye.x(), eye.y() + 5), QPointF(eye.x() - 10, eye.y() + 1))
+        p.drawPath(eyepath)
+        p.setBrush(QColor(60, 10, 20))
+        p.drawEllipse(QPointF(eye.x() - 2, eye.y() - 1), 2, 4)
+        p.setPen(QPen(QColor(24, 8, 40), 3.2, Qt.SolidLine, Qt.RoundCap))  # 노려보는 눈썹
+        p.drawLine(QPointF(eye.x() - 14, eye.y() - 8), QPointF(eye.x() + 12, eye.y() - 1))
+        # 벌린 입 안쪽의 불빛
+        p.setPen(Qt.NoPen)
+        mg = QRadialGradient(MOUTH[0] + 6, MOUTH[1] + 2, 16)
+        mg.setColorAt(0, QColor(255, 250, 200))
+        mg.setColorAt(0.5, QColor(255, 150, 40))
+        mg.setColorAt(1, QColor(170, 40, 20))
+        p.setBrush(QBrush(mg))
+        p.drawEllipse(QPointF(MOUTH[0] + 8 + sway, MOUTH[1] + 3), 13, 8)
+        p.setBrush(QColor(255, 250, 235))   # 송곳니
+        p.drawPolygon(QPolygonF([QPointF(MOUTH[0] + 14 + sway, MOUTH[1] - 3),
+                                 QPointF(MOUTH[0] + 20 + sway, MOUTH[1] - 3),
+                                 QPointF(MOUTH[0] + 17 + sway, MOUTH[1] + 4)]))
+
+    def draw_fire(self, p):
+        """불꽃 알갱이: 더해지는 빛(Plus)으로 겹칠수록 환하게."""
+        p.save()
+        p.setCompositionMode(QPainter.CompositionMode_Plus)
+        p.setPen(Qt.NoPen)
+        for x, y, _, _, age, life, kind in self.flames:
+            k = age / life
+            if kind == 1:  # 불똥
+                a = int(255 * (1 - k))
+                p.setBrush(QColor(255, 210, 110, a))
+                p.drawEllipse(QPointF(x, y), 2.2 * (1 - k) + 0.8, 2.2 * (1 - k) + 0.8)
+                continue
+            r = 7 + 26 * k
+            g = QRadialGradient(x, y, r)
+            core = QColor(255, int(250 - 150 * k), int(190 - 180 * k), int(210 * (1 - k)))
+            g.setColorAt(0, core)
+            g.setColorAt(0.5, QColor(255, int(150 - 90 * k), 30, int(120 * (1 - k))))
+            g.setColorAt(1, QColor(200, 40, 10, 0))
+            p.setBrush(QBrush(g))
+            p.drawEllipse(QPointF(x, y), r, r)
+        p.restore()
 
     # ---------- 배지 (오른쪽 맨 위, 오리지널) ----------
     def draw_badge(self, p):
@@ -279,139 +635,6 @@ class Pet(QWidget):
         font.setPixelSize(11)
         p.setFont(font)
         p.drawText(int(bx - 36), int(by + r + 6), 72, 18, Qt.AlignCenter, f"타자 {self.counter.count}")
-
-    def draw_slime(self, p):
-        t, hp = self.t, self.happy
-        breath = math.sin(t * 2.2) * 0.035
-        bounce = abs(math.sin(t * 9)) * 46 * hp
-        # 착지할 때 납작, 올라갈 때 길쭉
-        squash = (1 - bounce / 46) * 0.10 * hp if hp > 0.05 else 0
-        rx = 92 * (1 - breath + squash)
-        ry = 78 * (1 + breath - squash)
-        cx = CX
-        cy = GROUND - ry * 0.85 - bounce
-
-        # 바닥 그림자
-        sh = 1 - bounce / 120
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(40, 20, 80, 70))
-        p.drawEllipse(QPointF(cx, GROUND + 2), rx * 0.95 * sh, 11 * sh)
-
-        # 몸: 숨 쉬듯 출렁이는 덩어리
-        pts = QPolygonF()
-        n = 72
-        for i in range(n):
-            a = 2 * math.pi * i / n
-            wob = 1 + 0.025 * math.sin(3 * a + t * 2.4) \
-                + 0.02 * math.sin(5 * a - t * 3.1) \
-                + hp * 0.03 * math.sin(4 * a + t * 14)
-            sy = math.sin(a)
-            yr = ry * (0.80 if sy > 0 else 1.0)  # 아래는 납작, 위는 둥글게
-            pts.append(QPointF(cx + rx * wob * math.cos(a),
-                               cy + yr * wob * sy))
-        body = QRadialGradient(cx - rx * 0.35, cy - ry * 0.55, rx * 1.7)
-        body.setColorAt(0.0, QColor(232, 214, 255))
-        body.setColorAt(0.45, QColor(176, 146, 236))
-        body.setColorAt(1.0, QColor(112, 84, 184))
-        p.setBrush(QBrush(body))
-        p.drawPolygon(pts)
-
-        # 바닥 쪽 반사광
-        rim = QLinearGradient(0, cy + ry * 0.3, 0, cy + ry * 0.85)
-        rim.setColorAt(0, QColor(255, 255, 255, 0))
-        rim.setColorAt(1, QColor(200, 170, 255, 90))
-        p.setBrush(QBrush(rim))
-        p.drawPolygon(pts)
-
-        # 윗면 하이라이트(빛 반사)
-        p.setBrush(QColor(255, 255, 255, 150))
-        p.drawEllipse(QPointF(cx - rx * 0.42, cy - ry * 0.55), rx * 0.2, ry * 0.12)
-        p.setBrush(QColor(255, 255, 255, 110))
-        p.drawEllipse(QPointF(cx - rx * 0.18, cy - ry * 0.72), rx * 0.06, ry * 0.05)
-
-        # 흔드는 팔(몸 앞, 옆구리에 붙임)
-        wave = math.sin(t * 13) * 28 * hp
-        arm_ang = -20 - 55 * hp + wave
-        p.save()
-        p.translate(cx + rx * 0.86, cy + ry * 0.05)
-        p.rotate(arm_ang)
-        g = QLinearGradient(0, 0, 0, -60)
-        g.setColorAt(0, QColor(140, 108, 210))
-        g.setColorAt(1, QColor(176, 146, 236))
-        p.setBrush(QBrush(g))
-        p.drawEllipse(QPointF(0, -26), 17, 34)
-        p.restore()
-
-        self.draw_face(p, cx, cy - ry * 0.05, rx, hp)
-
-        # 기쁠 때 반짝이
-        if hp > 0.3:
-            for k in range(5):
-                ang = t * 3 + k * 1.26
-                sx = cx + math.cos(ang) * (rx + 28)
-                sy = cy - ry * 0.5 + math.sin(ang * 1.3) * (ry * 0.9)
-                self.sparkle(p, sx, sy, 6 + 3 * math.sin(t * 10 + k), hp)
-
-    def draw_face(self, p, cx, cy, rx, hp):
-        t = self.t
-        ex = rx * 0.30
-        # 볼
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 140, 190, 90 + int(60 * hp)))
-        p.drawEllipse(QPointF(cx - ex * 1.65, cy + 16), 11, 7)
-        p.drawEllipse(QPointF(cx + ex * 1.65, cy + 16), 11, 7)
-
-        if hp > 0.5:  # 기쁜 눈: ^ ^
-            pen = QPen(QColor(35, 20, 60), 4, Qt.SolidLine, Qt.RoundCap)
-            p.setPen(pen)
-            p.setBrush(Qt.NoBrush)
-            for sx in (-1, 1):
-                path = QPainterPath()
-                x = cx + sx * ex
-                path.moveTo(x - 9, cy + 4)
-                path.quadTo(x, cy - 12, x + 9, cy + 4)
-                p.drawPath(path)
-            # 활짝 웃는 입
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(120, 40, 70))
-            mouth = QPainterPath()
-            mouth.moveTo(cx - 17, cy + 16)
-            mouth.quadTo(cx, cy + 50, cx + 17, cy + 16)
-            mouth.closeSubpath()
-            p.drawPath(mouth)
-            p.setBrush(QColor(255, 130, 150))
-            p.drawEllipse(QPointF(cx, cy + 29), 8, 5)
-        else:
-            # 깜빡임(약 4초마다 0.15초)
-            blink = 1.0
-            ph = t % 4.0
-            if ph < 0.15:
-                blink = 0.1
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(35, 20, 60))
-            for sx in (-1, 1):
-                p.drawEllipse(QPointF(cx + sx * ex, cy), 6.5, 6.5 * blink)
-            p.setBrush(QColor(255, 255, 255, 230))
-            if blink > 0.5:
-                for sx in (-1, 1):
-                    p.drawEllipse(QPointF(cx + sx * ex - 2, cy - 2.5), 2, 2)
-            pen = QPen(QColor(35, 20, 60), 3, Qt.SolidLine, Qt.RoundCap)
-            p.setPen(pen)
-            p.setBrush(Qt.NoBrush)
-            m = QPainterPath()
-            m.moveTo(cx - 10, cy + 16)
-            m.quadTo(cx, cy + 26, cx + 10, cy + 16)
-            p.drawPath(m)
-
-    def sparkle(self, p, x, y, r, alpha):
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 236, 130, int(230 * min(1, alpha))))
-        star = QPolygonF()
-        for i in range(8):
-            a = math.pi * i / 4
-            rr = r if i % 2 == 0 else r * 0.3
-            star.append(QPointF(x + rr * math.sin(a), y - rr * math.cos(a)))
-        p.drawPolygon(star)
 
 
 def main():
