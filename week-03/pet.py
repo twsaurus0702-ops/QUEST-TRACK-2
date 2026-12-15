@@ -1,6 +1,6 @@
-"""말랑이 데스크톱 펫 (오리지널 캐릭터).
+"""치즈냥 데스크톱 펫 (오리지널 캐릭터).
 
-- 말랑이: 젤리처럼 눌리고 늘어나는 보라색 슬라임. 키를 누를 때마다 통통 튄다.
+- 치즈냥: 머리만 빼꼼 내민 주황 줄무늬 고양이. 키를 누를 때마다 두 발이 번갈아 키보드를 톡 친다.
 - 불꽃 말랑이: 5초 동안 타자를 안 치면 변하는 날씬한 불꽃 용. 불을 내뿜는다.
 - 키는 몇 번 눌렀는지만 센다. 어떤 키인지는 받지도, 저장도, 전송도 하지 않는다.
 """
@@ -15,6 +15,8 @@ from PySide6.QtGui import (
     QPainterPathStroker, QPen, QPolygonF, QRadialGradient,
 )
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
+
+import cat
 
 W, H = 400, 340
 CX = 234            # 몸 가운데 x (왼쪽에 불꽃 자리를 남겨 둠)
@@ -178,8 +180,8 @@ class Pet(QWidget):
         f = self.form
         p.save()
         if f < 0.5:
-            self.pop(p, 1 - f * 0.6)
-            self.draw_slime(p)
+            self.pop(p, 1 - f * 0.6)  # 고양이가 쏙 작아짐
+            cat.draw_cat(p, CX, GROUND, self.t, self.paw, self.happy)
         else:
             self.pop(p, 0.7 + (f - 0.5) * 0.6)
             self.draw_dragon(p)
@@ -708,7 +710,7 @@ class Pet(QWidget):
         p.drawText(int(bx - r), int(by - r + 6), int(2 * r), 30, Qt.AlignCenter, "30")
         font.setPixelSize(10)
         p.setFont(font)
-        p.drawText(int(bx - r), int(by + 6), int(2 * r), 16, Qt.AlignCenter, "말랑이")
+        p.drawText(int(bx - r), int(by + 6), int(2 * r), 16, Qt.AlignCenter, "치즈냥")
         # 타자 횟수(몇 번 눌렀는지만 보여 줌)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(60, 36, 110, 200))
