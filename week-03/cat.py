@@ -267,8 +267,11 @@ def draw_cat(p, cx, ground, t, paw=(0.0, 0.0), happy=0.0, squeak=0.0):
         p.setPen(Qt.NoPen)
         p.setBrush(PINK)
         p.drawEllipse(QPointF(px, py + 6), 11, 8)
+    draw_bubble(p, cx, ground, squeak)
 
-    # 닭을 눌렀을 때 말풍선
+
+def draw_bubble(p, cx, ground, squeak):
+    """닭을 눌렀을 때 나오는 꼬끼오 말풍선."""
     if squeak > 0.15:
         a = min(1.0, squeak * 1.5)
         bx, by = cx - 150, ground - 112

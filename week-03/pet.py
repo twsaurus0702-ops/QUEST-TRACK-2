@@ -5,13 +5,14 @@
 - 키는 몇 번 눌렀는지만 센다. 어떤 키인지는 받지도, 저장도, 전송도 하지 않는다.
 """
 import math
+import os
 import random
 import sys
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
-    QAction, QBrush, QColor, QLinearGradient, QPainter, QPainterPath,
+    QAction, QImage, QPixmap, QBrush, QColor, QLinearGradient, QPainter, QPainterPath,
     QPainterPathStroker, QPen, QPolygonF, QRadialGradient,
 )
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
@@ -24,6 +25,32 @@ CX = 234            # 몸 가운데 x (왼쪽에 불꽃 자리를 남겨 둠)
 GROUND = 312        # 바닥 y
 IDLE_SECONDS = 5.0  # 이만큼 안 치면 변신
 MOUTH = (CX - 86, GROUND - 202)  # 불꽃 말랑이의 입 (불이 나오는 곳)
+
+
+def resource(name):
+    """같이 묶인 파일(그림 등)의 위치. PyInstaller 로 묶여도 찾는다."""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, name)
+
+
+def load_frames():
+    """cat-sprite.png 를 Pillow 로 2x2 네 칸으로 잘라 QPixmap 네 장으로 만든다.
+    순서: 0 = 두 발 번쩍, 1 = 왼발 누름, 2 = 오른발 누름, 3 = 졸기. 파일이 없으면 None."""
+    try:
+        from PIL import Image
+        img = Image.open(resource("cat-sprite.png")).convert("RGBA")
+        w, h = img.size
+        frames = []
+        for box in ((0, 0), (1, 0), (0, 1), (1, 1)):
+            cell = img.crop((box[0] * w // 2, box[1] * h // 2,
+                             (box[0] + 1) * w // 2, (box[1] + 1) * h // 2))
+            qi = QImage(cell.tobytes(), cell.width, cell.height, cell.width * 4,
+                        QImage.Format_RGBA8888).copy()
+            frames.append(QPixmap.fromImage(qi))
+        return frames
+    except Exception as err:
+        print("고양이 그림을 불러오지 못해 기본 그림을 써요:", err)
+        return None
 
 
 def stroke_shape(path, width):
@@ -97,6 +124,7 @@ class Pet(QWidget):
         self.sqv = 0.0
         self.seen = self.counter.count
         self.squeak = 0.0    # 닭을 눌렀을 때 찍! 하는 정도
+        self.frames = load_frames()
         self.sfx_path = None
         try:  # 소리를 못 내는 컴퓨터여도 펫은 뜬다 (윈도 기본 winsound 사용)
             self.sfx_path = sound.sound_path()
@@ -193,7 +221,7 @@ class Pet(QWidget):
         p.save()
         if f < 0.5:
             self.pop(p, 1 - f * 0.6)  # 고양이가 쏙 작아짐
-            cat.draw_cat(p, CX, GROUND, self.t, self.paw, self.happy, self.squeak)
+            self.draw_sprite_cat(p)
         else:
             self.pop(p, 0.7 + (f - 0.5) * 0.6)
             self.draw_dragon(p)
@@ -210,6 +238,26 @@ class Pet(QWidget):
             p.setBrush(QBrush(g))
             p.drawEllipse(QPointF(CX, GROUND - 90), 150, 150)
         self.draw_badge(p)
+
+    def draw_sprite_cat(self, p):
+        """그림 시트의 고양이. 타자 칠 때 왼발/오른발 칸이 번갈아 나오고, 쉬면 존다."""
+        if not self.frames:
+            cat.draw_cat(p, CX, GROUND, self.t, self.paw, self.happy, self.squeak)
+            return
+        press = max(self.paw)
+        if press > 0.25:
+            idx = 1 if self.paw[0] >= self.paw[1] else 2   # 화면 기준 왼발 / 오른발 누름
+        elif self.happy > 0.3:
+            idx = 0                                          # 키 사이: 두 발 번쩍
+        else:
+            idx = 3                                          # 쉬는 중: 졸기
+        cat.draw_chicken(p, CX, GROUND, self.squeak, press)   # 고양이 아래에 고무 닭
+        size = 256
+        dip = press * 3 + (math.sin(self.t * 1.6) * 1.5 if idx == 3 else 0)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.drawPixmap(QRectF(CX - size / 2, GROUND - 30 - size + dip, size, size),
+                     self.frames[idx], QRectF(self.frames[idx].rect()))
+        cat.draw_bubble(p, CX, GROUND, self.squeak)
 
     def pop(self, p, scale):
         """바닥 가운데를 기준으로 크기를 바꾼다(변신할 때 쏙 들어갔다 나옴)."""
