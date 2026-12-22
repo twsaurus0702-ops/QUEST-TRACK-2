@@ -1,11 +1,11 @@
-"""도롱이(민트 · 뿔 하나) 그림 시트 2x2 만들기 -> art/dorong-sheet.png
+"""도롱이(연두색 아기 용) 그림 시트 2x2 만들기 -> art/dorong-sheet.png
 
 - 1024x1024 투명 배경, 칸 사이 선·글자 없음
-- 네 칸 모두 몸/얼굴/위치/크기가 같고, 앞발과 눈만 다르다.
-  왼쪽 위 : 두 앞발 번쩍
-  오른쪽 위: 화면 기준 왼발은 누르고 오른발은 번쩍
-  왼쪽 아래: 화면 기준 오른발은 누르고 왼발은 번쩍
-  오른쪽 아래: 두 앞발 모으고 눈 감고 쉬기
+- 네 칸 모두 머리/몸/날개/꼬리 위치가 같고, 팔과 눈만 다르다.
+  0 왼쪽 위 : 팔을 앞에 모음 (기본)
+  1 오른쪽 위: 화면 기준 왼팔은 아래로 톡, 오른팔은 올림
+  2 왼쪽 아래: 화면 기준 오른팔은 아래로 톡, 왼팔은 올림
+  3 오른쪽 아래: 팔 모으고 눈 감고 쉬기
 """
 import os
 import sys
@@ -15,13 +15,11 @@ from PySide6.QtGui import (QColor, QGuiApplication, QImage, QPainter,
                            QPainterPath, QPainterPathStroker, QPen, QPolygonF)
 
 CELL = 512
-INK = QColor(40, 30, 50)
-LW = 9
-BODY = QColor(150, 225, 190)
-BELLY = QColor(255, 245, 205)
-ACCENT = QColor(255, 190, 90)
+INK = QColor(70, 75, 60)
+LW = 5
+BODY = QColor(178, 232, 120)
 WHITE = QColor(255, 255, 255)
-PINK = QColor(255, 150, 160)
+CHEEK = QColor(255, 140, 150)
 CX = 210
 
 
@@ -42,111 +40,85 @@ def thick(p, path, width, fill):
     p.drawPath(st.createStroke(path))
 
 
-def poly(p, pts, fill):
-    p.setPen(pen())
-    p.setBrush(fill)
-    p.drawPolygon(QPolygonF([QPointF(*q) for q in pts]))
+def arm_path(state, s):
+    """s=-1 화면 왼쪽 팔, s=+1 오른쪽 팔. 어깨에서 손끝까지."""
+    sx, sy = CX + s * 50, 268
+    if state == "fold":     # 가슴 앞으로 모음
+        end = QPointF(CX + s * 8, 300)
+        mid = QPointF(CX + s * 44, 306)
+    elif state == "up":     # 위로 번쩍
+        end = QPointF(CX + s * 96, 214)
+        mid = QPointF(CX + s * 90, 262)
+    else:                   # 아래로 톡
+        end = QPointF(CX + s * 64, 352)
+        mid = QPointF(CX + s * 70, 312)
+    path = QPainterPath(QPointF(sx, sy))
+    path.quadTo(mid, end)
+    return path, end
 
 
-def paw(p, x, y, rx, ry):
-    p.setPen(pen())
-    p.setBrush(BODY)
-    p.drawEllipse(QPointF(x, y), rx, ry)
-    p.setPen(QPen(INK, 5, Qt.SolidLine, Qt.RoundCap))
-    for dx in (-rx * 0.35, rx * 0.35):
-        p.drawLine(QPointF(x + dx, y - ry * 0.9), QPointF(x + dx, y - ry * 0.4))
+def draw_cell(p, left, right, eyes_closed):
+    # 꼬리 (오른쪽 아래, 끝에 뾰족)
+    tail = QPainterPath(QPointF(262, 338))
+    tail.cubicTo(QPointF(310, 352), QPointF(332, 340), QPointF(338, 318))
+    thick(p, tail, 22, BODY)
+    p.setPen(pen()); p.setBrush(BODY)
+    p.drawPolygon(QPolygonF([QPointF(330, 330), QPointF(358, 300), QPointF(352, 342)]))
 
-
-def draw_cell(p, left, right, eyes_closed, tucked=False):
-    """left/right: 화면 기준 왼쪽/오른쪽 앞발 'up' | 'press'."""
-    # 꼬리 (끝에 잎)
-    tail = QPainterPath(QPointF(285, 335))
-    tail.cubicTo(QPointF(350, 350), QPointF(372, 320), QPointF(362, 290))
-    thick(p, tail, 26, BODY)
-    poly(p, [(362, 296), (372, 232), (410, 296)], ACCENT)
-
-    # 날개
+    # 작은 흰 날개 (몸 양옆)
     for s in (-1, 1):
-        x = CX + s * 92
-        poly(p, [(x - s * 6, 238), (x + s * 78, 160), (x + s * 62, 226),
-                 (x + s * 92, 240), (x + s * 40, 280), (x, 280)], ACCENT)
+        x = CX + s * 62
+        p.setPen(pen()); p.setBrush(WHITE)
+        p.drawPolygon(QPolygonF([QPointF(x, 262), QPointF(x + s * 52, 236),
+                                 QPointF(x + s * 40, 268), QPointF(x + s * 56, 290),
+                                 QPointF(x + s * 16, 292)]))
 
-    # 번쩍 든 앞발 (날개 앞, 몸·머리 뒤)
-    for s, state in ((-1, left), (1, right)):
-        if state == "up" and not tucked:
-            arm = QPainterPath(QPointF(CX + s * 70, 300))
-            arm.cubicTo(QPointF(CX + s * 130, 300), QPointF(CX + s * 150, 250),
-                        QPointF(CX + s * 148, 190))
-            thick(p, arm, 30, BODY)
-            paw(p, CX + s * 148, 168, 32, 34)
-
-    # 몸 + 배
-    p.setPen(pen())
-    p.setBrush(BODY)
-    p.drawEllipse(QPointF(CX, 305), 100, 92)
-    p.setPen(Qt.NoPen)
-    p.setBrush(BELLY)
-    p.drawEllipse(QPointF(CX, 322), 62, 62)
-
-    # 뒷발
+    # 몸, 발
+    p.setPen(pen()); p.setBrush(BODY)
+    p.drawEllipse(QPointF(CX, 296), 66, 70)
     for s in (-1, 1):
-        p.setPen(pen())
-        p.setBrush(BODY)
-        p.drawEllipse(QPointF(CX + s * 58, 388), 36, 20)
+        p.drawEllipse(QPointF(CX + s * 32, 366), 30, 17)
 
-    # 뿔
-    poly(p, [(CX - 22, 130), (CX, 38), (CX + 22, 130)], ACCENT)
-
-    # 머리
-    p.setPen(pen())
-    p.setBrush(BODY)
-    p.drawEllipse(QPointF(CX, 190), 118, 98)
-
-    # 볼
-    p.setPen(Qt.NoPen)
-    p.setBrush(QColor(255, 150, 160, 200))
-    p.drawEllipse(QPointF(CX - 78, 222), 22, 14)
-    p.drawEllipse(QPointF(CX + 78, 222), 22, 14)
-
-    # 눈
+    # 뿔 두 개 (작고 짙은 색)
     for s in (-1, 1):
-        ex = CX + s * 46
+        x = CX + s * 40
+        p.setPen(pen(4)); p.setBrush(INK)
+        p.drawPolygon(QPolygonF([QPointF(x - 14, 104), QPointF(x + s * 8, 70), QPointF(x + 14, 104)]))
+
+    # 머리 (넓적하고 둥근 네모)
+    head = QPainterPath()
+    head.addRoundedRect(QRectF(CX - 124, 96, 248, 150), 62, 58)
+    p.setPen(pen()); p.setBrush(BODY)
+    p.drawPath(head)
+
+    # 볼, 눈, 입
+    p.setPen(Qt.NoPen); p.setBrush(CHEEK)
+    p.drawEllipse(QPointF(CX - 84, 190), 17, 11)
+    p.drawEllipse(QPointF(CX + 84, 190), 17, 11)
+    for s in (-1, 1):
+        ex = CX + s * 44
         if eyes_closed:
-            p.setPen(pen(7))
-            p.setBrush(Qt.NoBrush)
-            eye = QPainterPath(QPointF(ex - 22, 190))
-            eye.quadTo(QPointF(ex, 214), QPointF(ex + 22, 190))
+            p.setPen(pen(5)); p.setBrush(Qt.NoBrush)
+            eye = QPainterPath(QPointF(ex - 10, 170))
+            eye.quadTo(QPointF(ex, 182), QPointF(ex + 10, 170))
             p.drawPath(eye)
         else:
-            p.setPen(pen(7))
-            p.setBrush(WHITE)
-            p.drawEllipse(QPointF(ex, 190), 24, 28)
-            p.setPen(Qt.NoPen)
-            p.setBrush(INK)
-            p.drawEllipse(QPointF(ex + s * 2, 194), 15, 19)
-            p.setBrush(WHITE)
-            p.drawEllipse(QPointF(ex - 4, 186), 6, 6)
-    # 콧구멍, 입
-    p.setPen(pen(6))
-    p.setBrush(Qt.NoBrush)
-    p.drawPoint(QPointF(CX - 8, 224))
-    p.drawPoint(QPointF(CX + 8, 224))
-    m = QPainterPath(QPointF(CX - 18, 238))
-    m.quadTo(QPointF(CX, 258), QPointF(CX + 18, 238))
+            p.setPen(Qt.NoPen); p.setBrush(INK)
+            p.drawEllipse(QPointF(ex, 172), 7, 8)
+    p.setPen(pen(4)); p.setBrush(Qt.NoBrush)
+    m = QPainterPath(QPointF(CX - 14, 184))
+    m.quadTo(QPointF(CX - 7, 198), QPointF(CX, 186))
+    m.quadTo(QPointF(CX + 7, 198), QPointF(CX + 14, 184))
     p.drawPath(m)
 
-    # 앞쪽 앞발
-    if tucked:
-        paw(p, CX - 36, 404, 36, 24)
-        paw(p, CX + 36, 404, 36, 24)
-        return
+    # 팔 (머리 아래, 몸 앞)
     for s, state in ((-1, left), (1, right)):
-        if state == "press":
-            x = CX + s * 84
-            paw(p, x, 412, 42, 24)
-            p.setPen(QPen(INK, 5, Qt.SolidLine, Qt.RoundCap))
-            p.drawLine(QPointF(x + s * 52, 414), QPointF(x + s * 74, 418))
-            p.drawLine(QPointF(x + s * 48, 428), QPointF(x + s * 66, 438))
+        path, end = arm_path(state, s)
+        thick(p, path, 22, BODY)
+        if state == "down":      # 톡! 부딪히는 선
+            p.setPen(QPen(INK, 4, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(end.x() + s * 22, end.y() + 4), QPointF(end.x() + s * 38, end.y() + 8))
+            p.drawLine(QPointF(end.x() + s * 18, end.y() + 16), QPointF(end.x() + s * 32, end.y() + 26))
 
 
 def main():
@@ -156,19 +128,19 @@ def main():
     p = QPainter(img)
     p.setRenderHint(QPainter.Antialiasing)
     cells = [
-        (0, 0, "up", "up", False, False),
-        (1, 0, "press", "up", False, False),
-        (0, 1, "up", "press", False, False),
-        (1, 1, None, None, True, True),
+        (0, 0, "fold", "fold", False),
+        (1, 0, "down", "up", False),
+        (0, 1, "up", "down", False),
+        (1, 1, "fold", "fold", True),
     ]
-    scale = 1.1
-    for cx_, cy_, l, r, closed, tucked in cells:
+    scale = 1.15
+    for cx_, cy_, l, r, closed in cells:
         p.save()
         p.translate(cx_ * CELL, cy_ * CELL)
         p.setClipRect(0, 0, CELL, CELL)
-        p.translate(CELL / 2 - CX * scale, 18)
+        p.translate(CELL / 2 - CX * scale, 24)
         p.scale(scale, scale)
-        draw_cell(p, l, r, closed, tucked)
+        draw_cell(p, l, r, closed)
         p.restore()
     p.end()
     here = os.path.dirname(os.path.abspath(__file__))
