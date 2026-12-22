@@ -1,25 +1,24 @@
-﻿"""도롱이(연두색 아기 용) 그림 시트 2x2 만들기 -> art/dorong-sheet.png
+"""도롱이(연두색 아기 용) 그림 시트 만들기 -> art/dorong-sheet.png
 
 - 2048x1024 투명 배경(가로 4칸 x 세로 2칸), 칸 사이 선·글자 없음
-- 네 칸 모두 머리/몸/날개/꼬리 위치가 같고, 팔과 눈만 다르다.
+- 모든 칸에서 머리/몸/날개/꼬리 위치가 같고, 팔과 눈, 입만 다르다.
   윗줄(보통 얼굴): 0 팔 모음 / 1 왼팔 톡, 오른팔 올림 / 2 오른팔 톡, 왼팔 올림 / 3 눈 감고 쉬기
-  아랫줄(웃는 얼굴, 입 벌리고 웃음): 0 팔 모음 / 1 왼팔 톡 / 2 오른팔 톡 / 3 비어 있음
+  아랫줄(웃는 얼굴): 0 팔 모음 / 1 왼팔 톡 / 2 오른팔 톡 / 3 비어 있음
 """
 import os
 import sys
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import (QColor, QGuiApplication, QImage, QPainter,
                            QPainterPath, QPainterPathStroker, QPen, QPolygonF)
 
 CELL = 512
-INK = QColor(75, 80, 65)
-LW = 4
-BODY = QColor(172, 230, 120)
-BELLY = QColor(255, 247, 214)
-HILITE = QColor(196, 242, 150)
+INK = QColor(28, 26, 26)
+LW = 5
+BODY = QColor(186, 240, 144)
+HILITE = QColor(210, 250, 175)
 WHITE = QColor(255, 255, 255)
-CHEEK = QColor(255, 140, 150)
+CHEEK = QColor(255, 105, 105)
 CX = 210
 
 
@@ -41,125 +40,117 @@ def thick(p, path, width, fill):
 
 
 def arm_path(state, s):
-    """s=-1 화면 왼쪽 팔, s=+1 오른쪽 팔. 어깨에서 손끝까지."""
-    sx, sy = CX + s * 44, 276
-    if state == "fold":     # 가슴 앞으로 모음
-        end = QPointF(CX + s * 6, 304)
-        mid = QPointF(CX + s * 40, 310)
-    elif state == "up":     # 위로 번쩍
-        end = QPointF(CX + s * 102, 254)
-        mid = QPointF(CX + s * 96, 288)
-    else:                   # 아래로 톡
-        end = QPointF(CX + s * 58, 338)
-        mid = QPointF(CX + s * 66, 308)
+    """s=-1 화면 왼쪽 팔, s=+1 오른쪽 팔."""
+    sx, sy = CX + s * 40, 282
+    if state == "fold":
+        end, mid = QPointF(CX + s * 4, 308), QPointF(CX + s * 36, 316)
+    elif state == "up":
+        end, mid = QPointF(CX + s * 96, 270), QPointF(CX + s * 88, 300)
+    else:
+        end, mid = QPointF(CX + s * 52, 350), QPointF(CX + s * 58, 318)
     path = QPainterPath(QPointF(sx, sy))
     path.quadTo(mid, end)
     return path, end
 
 
 def head_path():
-    """넓고 통통한 매끈한 머리(이마 거의 없음)."""
-    h = QPainterPath(QPointF(CX - 112, 196))
-    h.cubicTo(QPointF(CX - 112, 148), QPointF(CX - 60, 128), QPointF(CX, 128))
-    h.cubicTo(QPointF(CX + 60, 128), QPointF(CX + 112, 142), QPointF(CX + 112, 196))
-    h.cubicTo(QPointF(CX + 112, 240), QPointF(CX + 70, 258), QPointF(CX, 258))
-    h.cubicTo(QPointF(CX - 70, 258), QPointF(CX - 112, 240), QPointF(CX - 112, 196))
+    """윗면이 납작한 네모난 덩어리 머리. 양옆이 살짝 출렁인다."""
+    h = QPainterPath(QPointF(CX - 112, 178))
+    h.cubicTo(QPointF(CX - 126, 150), QPointF(CX - 96, 144), QPointF(CX - 60, 141))
+    h.cubicTo(QPointF(CX - 30, 135), QPointF(CX + 30, 135), QPointF(CX + 60, 141))
+    h.cubicTo(QPointF(CX + 96, 144), QPointF(CX + 126, 150), QPointF(CX + 112, 178))
+    h.cubicTo(QPointF(CX + 108, 198), QPointF(CX + 126, 216), QPointF(CX + 112, 238))
+    h.cubicTo(QPointF(CX + 104, 258), QPointF(CX + 70, 264), QPointF(CX + 40, 264))
+    h.cubicTo(QPointF(CX + 20, 266), QPointF(CX - 20, 266), QPointF(CX - 40, 264))
+    h.cubicTo(QPointF(CX - 70, 264), QPointF(CX - 104, 258), QPointF(CX - 112, 238))
+    h.cubicTo(QPointF(CX - 126, 216), QPointF(CX - 108, 198), QPointF(CX - 112, 178))
     h.closeSubpath()
     return h
 
 
-def draw_cell(p, left, right, eyes_closed, smile=False):
-    # 꼬리 (오른쪽 아래, 끝에 뾰족)
-    tail = QPainterPath(QPointF(CX + 52, 330))
-    tail.cubicTo(QPointF(CX + 100, 346), QPointF(CX + 126, 334), QPointF(CX + 128, 312))
-    thick(p, tail, 18, BODY)
-    p.setPen(pen()); p.setBrush(BODY)
-    p.drawEllipse(QPointF(CX + 134, 312), 13, 13)
+def zigzag(p, cx, cy):
+    """볼의 빨간 'w' 낙서."""
+    p.setPen(QPen(CHEEK, 7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    pts = [(-15, -4), (-8, 6), (0, -3), (8, 6), (15, -4)]
+    for a, b in zip(pts, pts[1:]):
+        p.drawLine(QPointF(cx + a[0], cy + a[1]), QPointF(cx + b[0], cy + b[1]))
 
-    # 작은 흰 날개 (둥글게)
+
+def draw_cell(p, left, right, eyes_closed, smile=False):
+    # 꼬리 (오른쪽 아래, 뾰족한 삼각형)
+    p.setPen(pen()); p.setBrush(BODY)
+    p.drawPolygon(QPolygonF([QPointF(CX + 54, 336), QPointF(CX + 114, 318),
+                             QPointF(CX + 100, 372), QPointF(CX + 56, 374)]))
+
+    # 작은 흰 날개 (몸 위쪽 양옆, 박쥐처럼 물결 끝)
     for s in (-1, 1):
         x = CX + s * 56
-        w = QPainterPath(QPointF(x, 276))
-        w.cubicTo(QPointF(x + s * 18, 246), QPointF(x + s * 46, 238), QPointF(x + s * 56, 244))
-        w.cubicTo(QPointF(x + s * 52, 258), QPointF(x + s * 60, 270), QPointF(x + s * 50, 284))
-        w.cubicTo(QPointF(x + s * 40, 278), QPointF(x + s * 30, 288), QPointF(x + s * 12, 292))
-        w.closeSubpath()
+        pts = [(x, 272), (x + s * 52, 246), (x + s * 52, 272), (x + s * 38, 278),
+               (x + s * 40, 298), (x + s * 20, 286), (x, 292)]
         p.setPen(pen()); p.setBrush(WHITE)
-        p.drawPath(w)
+        p.drawPolygon(QPolygonF([QPointF(*q) for q in pts]))
 
-    # 몸(작고 통통), 발
+    # 발 두 개, 길쭉한 몸
     p.setPen(pen()); p.setBrush(BODY)
-    p.drawEllipse(QPointF(CX, 300), 62, 54)
-    p.setPen(Qt.NoPen); p.setBrush(BELLY)
-    p.drawEllipse(QPointF(CX, 306), 32, 30)
-    p.setPen(pen()); p.setBrush(BODY)
+    body = QPainterPath()
+    body.addRoundedRect(CX - 62, 236, 124, 136, 56, 56)
+    p.drawPath(body)
     for s in (-1, 1):
-        p.drawEllipse(QPointF(CX + s * 30, 346), 26, 14)
+        p.drawEllipse(QPointF(CX + s * 30, 374), 25, 14)
 
-    # 작은 둥근 귀(뿔)
+    # 귀: 머리 위 작은 돌기
     for s in (-1, 1):
-        x = CX + s * 64
-        p.setPen(pen()); p.setBrush(BODY)
-        ear = QPainterPath(QPointF(x - s * 18, 152))
-        ear.quadTo(QPointF(x - s * 8, 126), QPointF(x + s * 14, 126))
-        ear.quadTo(QPointF(x + s * 24, 138), QPointF(x + s * 22, 156))
-        ear.closeSubpath()
-        p.drawPath(ear)
+        x = CX + s * 62
+        p.setPen(pen()); p.setBrush(QColor(236, 252, 224))
+        p.drawPolygon(QPolygonF([QPointF(x - 15, 146), QPointF(x - s * 2, 116), QPointF(x + 15, 144)]))
 
     # 머리
     p.setPen(pen()); p.setBrush(BODY)
     p.drawPath(head_path())
+    # 크레용 같은 연한 빗금
+    p.setPen(QPen(HILITE, 4, Qt.SolidLine, Qt.RoundCap))
+    for hx, hy in ((-86, 170), (-52, 160), (-12, 156), (40, 160), (76, 172), (-70, 236), (60, 240)):
+        p.drawLine(QPointF(CX + hx, hy), QPointF(CX + hx + 14, hy - 22))
+    for hx, hy in ((-40, 320), (-14, 300), (24, 334), (30, 296)):
+        p.drawLine(QPointF(CX + hx, hy), QPointF(CX + hx + 10, hy - 20))
 
-    # 볼
-    p.setPen(Qt.NoPen); p.setBrush(CHEEK)
-    if smile:   # 볼에 분홍 빗금
-        p.setPen(QPen(CHEEK, 6, Qt.SolidLine, Qt.RoundCap))
-        for s_ in (-1, 1):
-            bx = CX + s_ * 66
-            for k in (-1, 0, 1):
-                p.drawLine(QPointF(bx + k * 9 - 4, 226), QPointF(bx + k * 9 + 4, 214))
-        p.setPen(Qt.NoPen)
-    else:
-        p.drawEllipse(QPointF(CX - 66, 226), 19, 13)
-        p.drawEllipse(QPointF(CX + 66, 226), 19, 13)
-    # 눈
+    # 볼 (빨간 w)
+    zigzag(p, CX - 78, 218)
+    zigzag(p, CX + 78, 218)
+    # 눈 (까만 점)
     for s in (-1, 1):
-        ex = CX + s * 40
+        ex = CX + s * 44
         if eyes_closed:
-            p.setPen(pen(4)); p.setBrush(Qt.NoBrush)
-            eye = QPainterPath(QPointF(ex - 9, 204))
-            eye.quadTo(QPointF(ex, 216), QPointF(ex + 9, 204))
+            p.setPen(pen(5)); p.setBrush(Qt.NoBrush)
+            eye = QPainterPath(QPointF(ex - 9, 200))
+            eye.quadTo(QPointF(ex, 212), QPointF(ex + 9, 200))
             p.drawPath(eye)
         else:
             p.setPen(Qt.NoPen); p.setBrush(INK)
-            p.drawEllipse(QPointF(ex, 208), 10, 12)
-            p.setBrush(WHITE)
-            p.drawEllipse(QPointF(ex - 3, 203), 3.6, 3.6)
-            p.drawEllipse(QPointF(ex + 3.5, 213), 1.9, 1.9)
+            p.drawEllipse(QPointF(ex, 202), 8.5, 9)
     # 입
-    if smile:   # 입 크게 벌리고 웃기 (분홍 혀)
-        p.setPen(pen(4)); p.setBrush(QColor(235, 100, 110))
-        mouth = QPainterPath(QPointF(CX - 15, 214))
-        mouth.quadTo(QPointF(CX, 219), QPointF(CX + 15, 214))
-        mouth.cubicTo(QPointF(CX + 16, 242), QPointF(CX - 16, 242), QPointF(CX - 15, 214))
+    if smile:
+        p.setPen(pen(5)); p.setBrush(QColor(255, 150, 158))
+        mouth = QPainterPath(QPointF(CX - 14, 204))
+        mouth.quadTo(QPointF(CX, 199), QPointF(CX + 14, 204))
+        mouth.cubicTo(QPointF(CX + 13, 222), QPointF(CX + 7, 230), QPointF(CX, 230))
+        mouth.cubicTo(QPointF(CX - 7, 230), QPointF(CX - 13, 222), QPointF(CX - 14, 204))
         p.drawPath(mouth)
-        p.setPen(Qt.NoPen); p.setBrush(QColor(255, 170, 175))
-        p.drawEllipse(QPointF(CX, 233), 8, 5.5)
     else:
-        p.setPen(pen(3)); p.setBrush(Qt.NoBrush)
-        m = QPainterPath(QPointF(CX - 13, 218))
-        m.quadTo(QPointF(CX - 6, 232), QPointF(CX, 220))
-        m.quadTo(QPointF(CX + 6, 232), QPointF(CX + 13, 218))
+        p.setPen(pen(4)); p.setBrush(Qt.NoBrush)
+        m = QPainterPath(QPointF(CX - 15, 204))
+        m.quadTo(QPointF(CX - 8, 214), QPointF(CX, 206))
+        m.quadTo(QPointF(CX + 8, 214), QPointF(CX + 15, 204))
         p.drawPath(m)
 
-    # 팔 (머리 아래, 몸 앞)
+    # 팔
     for s, state in ((-1, left), (1, right)):
         path, end = arm_path(state, s)
-        thick(p, path, 18, BODY)
-        if state == "down":      # 톡! 부딪히는 선
-            p.setPen(QPen(INK, 3, Qt.SolidLine, Qt.RoundCap))
-            p.drawLine(QPointF(end.x() + s * 20, end.y() + 4), QPointF(end.x() + s * 34, end.y() + 8))
-            p.drawLine(QPointF(end.x() + s * 16, end.y() + 14), QPointF(end.x() + s * 28, end.y() + 22))
+        thick(p, path, 16, BODY)
+        if state == "down":
+            p.setPen(QPen(INK, 4, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(end.x() + s * 20, end.y() + 2), QPointF(end.x() + s * 36, end.y() + 6))
+            p.drawLine(QPointF(end.x() + s * 16, end.y() + 14), QPointF(end.x() + s * 30, end.y() + 22))
 
 
 def main():
@@ -182,7 +173,7 @@ def main():
         p.save()
         p.translate(cx_ * CELL, cy_ * CELL)
         p.setClipRect(0, 0, CELL, CELL)
-        p.translate(CELL / 2 - (CX + 14) * scale, 60 - 112 * scale)
+        p.translate(CELL / 2 - (CX - 4) * scale, 50 - 116 * scale)
         p.scale(scale, scale)
         draw_cell(p, l, r, closed, smile)
         p.restore()
