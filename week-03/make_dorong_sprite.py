@@ -16,6 +16,7 @@ CELL = 512
 INK = QColor(75, 80, 65)
 LW = 4
 BODY = QColor(172, 230, 120)
+BELLY = QColor(255, 247, 214)
 HILITE = QColor(196, 242, 150)
 WHITE = QColor(255, 255, 255)
 CHEEK = QColor(255, 140, 150)
@@ -57,14 +58,12 @@ def arm_path(state, s):
 
 
 def head_path():
-    """납작하고 넓은 말랑 머리. 아래쪽 볼이 불룩하다(이마가 거의 없음)."""
-    h = QPainterPath(QPointF(CX - 106, 178))
-    h.cubicTo(QPointF(CX - 114, 146), QPointF(CX - 80, 138), QPointF(CX - 40, 142))
-    h.quadTo(QPointF(CX, 136), QPointF(CX + 40, 142))
-    h.cubicTo(QPointF(CX + 80, 138), QPointF(CX + 114, 146), QPointF(CX + 106, 178))
-    h.cubicTo(QPointF(CX + 138, 208), QPointF(CX + 110, 250), QPointF(CX + 54, 254))
-    h.quadTo(QPointF(CX, 260), QPointF(CX - 54, 254))
-    h.cubicTo(QPointF(CX - 110, 250), QPointF(CX - 138, 208), QPointF(CX - 106, 178))
+    """넓고 통통한 매끈한 머리(이마 거의 없음)."""
+    h = QPainterPath(QPointF(CX - 112, 196))
+    h.cubicTo(QPointF(CX - 112, 148), QPointF(CX - 60, 128), QPointF(CX, 128))
+    h.cubicTo(QPointF(CX + 60, 128), QPointF(CX + 112, 142), QPointF(CX + 112, 196))
+    h.cubicTo(QPointF(CX + 112, 240), QPointF(CX + 70, 258), QPointF(CX, 258))
+    h.cubicTo(QPointF(CX - 70, 258), QPointF(CX - 112, 240), QPointF(CX - 112, 196))
     h.closeSubpath()
     return h
 
@@ -75,25 +74,31 @@ def draw_cell(p, left, right, eyes_closed, smile=False):
     tail.cubicTo(QPointF(CX + 100, 346), QPointF(CX + 126, 334), QPointF(CX + 128, 312))
     thick(p, tail, 18, BODY)
     p.setPen(pen()); p.setBrush(BODY)
-    p.drawPolygon(QPolygonF([QPointF(CX + 120, 324), QPointF(CX + 148, 298), QPointF(CX + 142, 336)]))
+    p.drawEllipse(QPointF(CX + 134, 312), 13, 13)
 
-    # 작은 흰 날개 (몸 양옆)
+    # 작은 흰 날개 (둥글게)
     for s in (-1, 1):
         x = CX + s * 56
+        w = QPainterPath(QPointF(x, 276))
+        w.cubicTo(QPointF(x + s * 18, 246), QPointF(x + s * 46, 238), QPointF(x + s * 56, 244))
+        w.cubicTo(QPointF(x + s * 52, 258), QPointF(x + s * 60, 270), QPointF(x + s * 50, 284))
+        w.cubicTo(QPointF(x + s * 40, 278), QPointF(x + s * 30, 288), QPointF(x + s * 12, 292))
+        w.closeSubpath()
         p.setPen(pen()); p.setBrush(WHITE)
-        p.drawPolygon(QPolygonF([QPointF(x, 270), QPointF(x + s * 46, 246),
-                                 QPointF(x + s * 36, 276), QPointF(x + s * 50, 296),
-                                 QPointF(x + s * 14, 298)]))
+        p.drawPath(w)
 
     # 몸(작고 통통), 발
     p.setPen(pen()); p.setBrush(BODY)
     p.drawEllipse(QPointF(CX, 300), 62, 54)
+    p.setPen(Qt.NoPen); p.setBrush(BELLY)
+    p.drawEllipse(QPointF(CX, 306), 32, 30)
+    p.setPen(pen()); p.setBrush(BODY)
     for s in (-1, 1):
         p.drawEllipse(QPointF(CX + s * 30, 346), 26, 14)
 
     # 작은 둥근 귀(뿔)
     for s in (-1, 1):
-        x = CX + s * 66
+        x = CX + s * 64
         p.setPen(pen()); p.setBrush(BODY)
         ear = QPainterPath(QPointF(x - s * 18, 152))
         ear.quadTo(QPointF(x - s * 8, 126), QPointF(x + s * 14, 126))
@@ -115,11 +120,11 @@ def draw_cell(p, left, right, eyes_closed, smile=False):
                 p.drawLine(QPointF(bx + k * 9 - 4, 226), QPointF(bx + k * 9 + 4, 214))
         p.setPen(Qt.NoPen)
     else:
-        p.drawEllipse(QPointF(CX - 66, 222), 16, 11)
-        p.drawEllipse(QPointF(CX + 66, 222), 16, 11)
+        p.drawEllipse(QPointF(CX - 66, 226), 19, 13)
+        p.drawEllipse(QPointF(CX + 66, 226), 19, 13)
     # 눈
     for s in (-1, 1):
-        ex = CX + s * 38
+        ex = CX + s * 40
         if eyes_closed:
             p.setPen(pen(4)); p.setBrush(Qt.NoBrush)
             eye = QPainterPath(QPointF(ex - 9, 204))
@@ -127,9 +132,10 @@ def draw_cell(p, left, right, eyes_closed, smile=False):
             p.drawPath(eye)
         else:
             p.setPen(Qt.NoPen); p.setBrush(INK)
-            p.drawEllipse(QPointF(ex, 206), 8, 9.5)
+            p.drawEllipse(QPointF(ex, 208), 10, 12)
             p.setBrush(WHITE)
-            p.drawEllipse(QPointF(ex - 2.5, 202), 2.6, 2.6)
+            p.drawEllipse(QPointF(ex - 3, 203), 3.6, 3.6)
+            p.drawEllipse(QPointF(ex + 3.5, 213), 1.9, 1.9)
     # 입
     if smile:   # 입 크게 벌리고 웃기 (분홍 혀)
         p.setPen(pen(4)); p.setBrush(QColor(235, 100, 110))
