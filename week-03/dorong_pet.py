@@ -2,6 +2,7 @@
 
 - 화면 오른쪽 아래에 배경이 투명한 창으로 항상 위에 떠 있다.
 - 키를 칠 때마다 왼팔/오른팔이 번갈아 톡 하고 내려온다.
+- 치는 동안은 입을 벌리고 웃고, 잠깐 멈추면 보통 얼굴로 돌아온다.
 - 5초 동안 안 치면 눈을 감고 쉰다.
 - 끌어서 옮길 수 있고, 우클릭 메뉴로 끝낼 수 있다.
 - 어떤 키를 눌렀는지는 저장도 전송도 하지 않고, 몇 번 눌렀는지만 센다.
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 SIZE = 240            # 화면에 그리는 크기(픽셀)
 TAP_SECONDS = 0.16    # 팔이 내려가 있는 시간
+SMILE_SECONDS = 1.2   # 마지막 키 이후 이만큼은 웃는 얼굴
 SLEEP_SECONDS = 5.0   # 이만큼 안 치면 눈 감고 쉼
 MARGIN = 16
 
@@ -26,17 +28,18 @@ def resource(name):
 
 
 def load_frames():
-    """그림 시트를 Pillow 로 네 칸으로 잘라 QPixmap 네 장으로 만든다.
-    0 기본, 1 왼팔 톡, 2 오른팔 톡, 3 쉬기."""
+    """그림 시트를 Pillow 로 잘라 QPixmap 으로 만든다.
+    윗줄 0 기본, 1 왼팔 톡, 2 오른팔 톡, 3 쉬기 / 아랫줄 0~2 는 웃는 얼굴.
+    frames[(웃음 여부, 번호)] 로 꺼낸다."""
     from PIL import Image
     img = Image.open(resource(os.path.join("art", "dorong-sheet.png"))).convert("RGBA")
     w, h = img.size
-    frames = []
-    for col, row in ((0, 0), (1, 0), (0, 1), (1, 1)):
-        cell = img.crop((col * w // 2, row * h // 2, (col + 1) * w // 2, (row + 1) * h // 2))
+    frames = {}
+    for row, col in ((0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2)):
+        cell = img.crop((col * w // 4, row * h // 2, (col + 1) * w // 4, (row + 1) * h // 2))
         qi = QImage(cell.tobytes(), cell.width, cell.height, cell.width * 4,
                     QImage.Format_RGBA8888).copy()
-        frames.append(QPixmap.fromImage(qi))
+        frames[(bool(row), col)] = QPixmap.fromImage(qi)
     return frames
 
 
@@ -72,7 +75,7 @@ class Pet(QWidget):
         self.tap_side = 0          # 0 왼팔, 1 오른팔 (다음에 톡 칠 팔)
         self.tap_until = 0.0
         self.tap_frame = 1
-        self.frame = 0
+        self.frame = (False, 0)
         self.drag = None
         area = QApplication.primaryScreen().availableGeometry()
         self.move(area.right() - SIZE - MARGIN, area.bottom() - SIZE - MARGIN)
@@ -88,12 +91,14 @@ class Pet(QWidget):
             self.tap_frame = 1 if self.tap_side == 0 else 2   # 왼팔/오른팔 번갈아
             self.tap_side = 1 - self.tap_side
             self.tap_until = now + TAP_SECONDS
+        idle = now - self.counter.last
+        smile = idle < SMILE_SECONDS
         if now < self.tap_until:
-            frame = self.tap_frame
-        elif now - self.counter.last > SLEEP_SECONDS:
-            frame = 3
+            frame = (smile, self.tap_frame)
+        elif idle > SLEEP_SECONDS:
+            frame = (False, 3)
         else:
-            frame = 0
+            frame = (smile, 0)
         if frame != self.frame:
             self.frame = frame
             self.update()

@@ -1,11 +1,9 @@
 """도롱이(연두색 아기 용) 그림 시트 2x2 만들기 -> art/dorong-sheet.png
 
-- 1024x1024 투명 배경, 칸 사이 선·글자 없음
+- 2048x1024 투명 배경(가로 4칸 x 세로 2칸), 칸 사이 선·글자 없음
 - 네 칸 모두 머리/몸/날개/꼬리 위치가 같고, 팔과 눈만 다르다.
-  0 왼쪽 위 : 팔을 앞에 모음 (기본)
-  1 오른쪽 위: 화면 기준 왼팔은 아래로 톡, 오른팔은 올림
-  2 왼쪽 아래: 화면 기준 오른팔은 아래로 톡, 왼팔은 올림
-  3 오른쪽 아래: 팔 모으고 눈 감고 쉬기
+  윗줄(보통 얼굴): 0 팔 모음 / 1 왼팔 톡, 오른팔 올림 / 2 오른팔 톡, 왼팔 올림 / 3 눈 감고 쉬기
+  아랫줄(웃는 얼굴, 입 벌리고 웃음): 0 팔 모음 / 1 왼팔 톡 / 2 오른팔 톡 / 3 비어 있음
 """
 import os
 import sys
@@ -57,7 +55,7 @@ def arm_path(state, s):
     return path, end
 
 
-def draw_cell(p, left, right, eyes_closed):
+def draw_cell(p, left, right, eyes_closed, smile=False):
     # 꼬리 (오른쪽 아래, 끝에 뾰족)
     tail = QPainterPath(QPointF(262, 338))
     tail.cubicTo(QPointF(310, 352), QPointF(332, 340), QPointF(338, 318))
@@ -93,8 +91,16 @@ def draw_cell(p, left, right, eyes_closed):
 
     # 볼, 눈, 입
     p.setPen(Qt.NoPen); p.setBrush(CHEEK)
-    p.drawEllipse(QPointF(CX - 84, 190), 17, 11)
-    p.drawEllipse(QPointF(CX + 84, 190), 17, 11)
+    if smile:   # 볼에 분홍 빗금
+        p.setPen(QPen(CHEEK, 6, Qt.SolidLine, Qt.RoundCap))
+        for s_ in (-1, 1):
+            bx = CX + s_ * 84
+            for k in (-1, 0, 1):
+                p.drawLine(QPointF(bx + k * 11 - 5, 196), QPointF(bx + k * 11 + 5, 184))
+        p.setPen(Qt.NoPen)
+    else:
+        p.drawEllipse(QPointF(CX - 84, 190), 17, 11)
+        p.drawEllipse(QPointF(CX + 84, 190), 17, 11)
     for s in (-1, 1):
         ex = CX + s * 44
         if eyes_closed:
@@ -105,11 +111,21 @@ def draw_cell(p, left, right, eyes_closed):
         else:
             p.setPen(Qt.NoPen); p.setBrush(INK)
             p.drawEllipse(QPointF(ex, 172), 7, 8)
-    p.setPen(pen(4)); p.setBrush(Qt.NoBrush)
-    m = QPainterPath(QPointF(CX - 14, 184))
-    m.quadTo(QPointF(CX - 7, 198), QPointF(CX, 186))
-    m.quadTo(QPointF(CX + 7, 198), QPointF(CX + 14, 184))
-    p.drawPath(m)
+    if smile:   # 입 크게 벌리고 웃기 (분홍 혀)
+        p.setPen(pen(4)); p.setBrush(QColor(210, 90, 100))
+        mouth = QPainterPath(QPointF(CX - 17, 180))
+        mouth.quadTo(QPointF(CX, 184), QPointF(CX + 17, 180))
+        mouth.quadTo(QPointF(CX + 12, 208), QPointF(CX, 208))
+        mouth.quadTo(QPointF(CX - 12, 208), QPointF(CX - 17, 180))
+        p.drawPath(mouth)
+        p.setPen(Qt.NoPen); p.setBrush(QColor(255, 160, 170))
+        p.drawEllipse(QPointF(CX, 202), 8, 5)
+    else:
+        p.setPen(pen(4)); p.setBrush(Qt.NoBrush)
+        m = QPainterPath(QPointF(CX - 14, 184))
+        m.quadTo(QPointF(CX - 7, 198), QPointF(CX, 186))
+        m.quadTo(QPointF(CX + 7, 198), QPointF(CX + 14, 184))
+        p.drawPath(m)
 
     # 팔 (머리 아래, 몸 앞)
     for s, state in ((-1, left), (1, right)):
@@ -123,24 +139,27 @@ def draw_cell(p, left, right, eyes_closed):
 
 def main():
     app = QGuiApplication.instance() or QGuiApplication(sys.argv)
-    img = QImage(CELL * 2, CELL * 2, QImage.Format_ARGB32)
+    img = QImage(CELL * 4, CELL * 2, QImage.Format_ARGB32)
     img.fill(Qt.transparent)
     p = QPainter(img)
     p.setRenderHint(QPainter.Antialiasing)
     cells = [
-        (0, 0, "fold", "fold", False),
-        (1, 0, "down", "up", False),
-        (0, 1, "up", "down", False),
-        (1, 1, "fold", "fold", True),
+        (0, 0, "fold", "fold", False, False),
+        (1, 0, "down", "up", False, False),
+        (2, 0, "up", "down", False, False),
+        (3, 0, "fold", "fold", True, False),
+        (0, 1, "fold", "fold", False, True),
+        (1, 1, "down", "up", False, True),
+        (2, 1, "up", "down", False, True),
     ]
     scale = 1.15
-    for cx_, cy_, l, r, closed in cells:
+    for cx_, cy_, l, r, closed, smile in cells:
         p.save()
         p.translate(cx_ * CELL, cy_ * CELL)
         p.setClipRect(0, 0, CELL, CELL)
         p.translate(CELL / 2 - CX * scale, 24)
         p.scale(scale, scale)
-        draw_cell(p, l, r, closed)
+        draw_cell(p, l, r, closed, smile)
         p.restore()
     p.end()
     here = os.path.dirname(os.path.abspath(__file__))
